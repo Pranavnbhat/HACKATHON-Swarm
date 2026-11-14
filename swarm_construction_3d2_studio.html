@@ -1,0 +1,2221 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SWARM v6 3D // Stigmergic Autonomous Construction Studio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Chart.js for PS4 Benchmark Suite -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg-glass: rgba(11, 17, 27, 0.82);
+      --border-glow: rgba(56, 189, 248, 0.25);
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #060a10;
+      color: #f1f5f9;
+      overflow: hidden;
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .glass-panel {
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glow);
+      box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    }
+    .glass-panel-subtle {
+      background: rgba(15, 23, 36, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .cyber-btn {
+      transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .cyber-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    }
+    .cyber-btn:active {
+      transform: translateY(0px);
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b111b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #38bdf8;
+    }
+    /* Blueprint Grid Cell Animation */
+    .bp-cell {
+      transition: background-color 0.1s ease, transform 0.08s ease;
+    }
+    .bp-cell:hover {
+      transform: scale(1.04);
+      z-index: 2;
+    }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(56, 189, 248, 0.35); }
+      50% { border-color: rgba(56, 189, 248, 0.85); }
+    }
+    .animate-border-pulse {
+      animation: pulse-border 2.5s infinite;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- 3D WEBGL CANVAS CONTAINER -->
+  <div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
+
+  <!-- TOP TELEMETRY NAVBAR & KPI HUD -->
+  <header class="absolute top-0 left-0 right-0 z-20 p-3 md:p-4 pointer-events-none flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+    <!-- Brand & Mode Badge -->
+    <div class="glass-panel rounded-xl px-4 py-2.5 pointer-events-auto flex items-center gap-3.5">
+      <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
+        <i class="fa-solid fa-cubes-stacked text-white text-lg"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-extrabold tracking-tight text-sm md:text-base text-white">SWARM CONSTRUCTION <span class="text-cyan-400 font-mono-tech text-xs px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30">v6 STIGMERGY</span></h1>
+          <span id="sim-status-badge" class="px-2 py-0.5 text-[10px] font-mono-tech uppercase tracking-wider rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE 60FPS
+          </span>
+        </div>
+        <p id="active-config-subtitle" class="text-xs text-slate-400 font-mono-tech mt-0.5">
+          Fortress 3D | Dual Depot | Stigmergy Markers ON | Seed #42
+        </p>
+      </div>
+    </div>
+
+    <!-- Real-Time Telemetry KPI Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full lg:w-auto pointer-events-auto">
+      <!-- Tick Counter -->
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex flex-col justify-between min-w-[115px]">
+        <span class="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>SIM TICK</span>
+          <i class="fa-regular fa-clock text-cyan-400"></i>
+        </span>
+        <div class="flex items-baseline gap-1.5 mt-0.5">
+          <span id="kpi-tick" class="text-xl font-extrabold font-mono-tech text-white">0</span>
+          <span id="kpi-speed-label" class="text-[11px] font-mono-tech text-cyan-400">1.0x</span>
+        </div>
+      </div>
+
+      <!-- Wall Build Progress -->
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex flex-col justify-between min-w-[145px]">
+        <div class="flex items-center justify-between text-[10px] font-mono-tech uppercase tracking-wider text-slate-400">
+          <span>WALL PROGRESS</span>
+          <span id="kpi-progress-pct" class="text-amber-400 font-bold">0%</span>
+        </div>
+        <div class="flex items-baseline gap-1 mt-0.5">
+          <span id="kpi-built" class="text-xl font-extrabold font-mono-tech text-amber-400">0</span>
+          <span class="text-xs font-mono-tech text-slate-500">/</span>
+          <span id="kpi-total-blocks" class="text-sm font-mono-tech text-slate-300">28</span>
+          <span class="text-[10px] text-slate-400 ml-1">blocks</span>
+        </div>
+        <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-1">
+          <div id="kpi-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Active vs Failed Robots -->
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex flex-col justify-between min-w-[130px]">
+        <span class="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>SWARM UNITS</span>
+          <i class="fa-solid fa-robot text-emerald-400"></i>
+        </span>
+        <div class="flex items-baseline gap-2 mt-0.5">
+          <span id="kpi-active-robots" class="text-xl font-extrabold font-mono-tech text-emerald-400">12</span>
+          <span class="text-xs text-slate-400">active</span>
+          <span id="kpi-failed-badge" class="hidden px-1.5 py-0.2 text-[10px] font-mono-tech bg-rose-500/20 text-rose-400 border border-rose-500/40 rounded">0 FAIL</span>
+        </div>
+      </div>
+
+      <!-- Stigmergy Marked Cells -->
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex flex-col justify-between min-w-[130px]">
+        <span class="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>HOT TRAILS</span>
+          <i class="fa-solid fa-fire-flame-curved text-orange-400"></i>
+        </span>
+        <div class="flex items-baseline gap-1.5 mt-0.5">
+          <span id="kpi-marked-cells" class="text-xl font-extrabold font-mono-tech text-orange-400">0</span>
+          <span class="text-[11px] text-slate-400 font-mono-tech">cells &ge;0.5</span>
+        </div>
+      </div>
+
+      <!-- On-Marker Carry Ratio -->
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex flex-col justify-between min-w-[135px] col-span-2 sm:col-span-1">
+        <span class="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>TRAIL FOLLOW</span>
+          <i class="fa-solid fa-route text-purple-400"></i>
+        </span>
+        <div class="flex items-baseline gap-1.5 mt-0.5">
+          <span id="kpi-trail-follow" class="text-xl font-extrabold font-mono-tech text-purple-400">0%</span>
+          <span id="kpi-deposits" class="text-[10px] text-slate-400 font-mono-tech">(0 drops)</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- LEFT SIDE FLOATING LEGEND & SHORTCUTS -->
+  <aside class="hidden xl:flex flex-col gap-2.5 absolute left-4 top-28 z-10 w-64 pointer-events-none">
+    <div class="glass-panel rounded-xl p-3.5 pointer-events-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-mono-tech uppercase tracking-wider text-cyan-400 font-semibold flex items-center gap-1.5">
+          <i class="fa-solid fa-layer-group"></i> 3D ARENA LEGEND
+        </span>
+        <span class="text-[10px] font-mono-tech text-slate-400">CELL = 1.25m</span>
+      </div>
+      <div class="space-y-1.5 text-xs text-slate-300">
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-sm bg-cyan-400/30 border border-cyan-400 inline-block"></span>
+          <span>Blueprint Target Wireframe</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-sm bg-[#d1a870] border border-amber-300 inline-block"></span>
+          <span>Placed Structural Sandstone</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-sm bg-gradient-to-r from-yellow-300 via-orange-500 to-red-600 inline-block"></span>
+          <span>Stigmergy Pheromone (0..5.0)</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-sm bg-teal-500 border border-cyan-300 inline-block"></span>
+          <span>Material Supply Depot</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-full bg-rose-500 animate-pulse inline-block"></span>
+          <span>Fault-Injected Unit ([F])</span>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-700/70 my-2.5 pt-2">
+        <div class="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 mb-1.5">HOTKEYS (MAIN.PY PARITY)</div>
+        <div class="grid grid-cols-2 gap-y-1 text-[11px] font-mono-tech text-slate-300">
+          <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-cyan-300 border border-slate-700">SPACE</kbd> Pause</div>
+          <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-cyan-300 border border-slate-700">1/2/3/4</kbd> Speed</div>
+          <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-rose-300 border border-slate-700">F</kbd> Fail Robot</div>
+          <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-amber-300 border border-slate-700">M</kbd> Heatmap</div>
+          <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 border border-slate-700">R</kbd> Cam Reset</div>
+          <div><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 border border-slate-700">Arrows</kbd> Orbit</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Event Log -->
+    <div class="glass-panel rounded-xl p-3 pointer-events-auto flex flex-col h-44">
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 font-semibold">SWARM TELEMETRY LOG</span>
+        <button id="btn-clear-log" class="text-[10px] text-slate-500 hover:text-slate-300 font-mono-tech">CLEAR</button>
+      </div>
+      <div id="telemetry-log" class="flex-1 overflow-y-auto space-y-1 font-mono-tech text-[11px] pr-1"></div>
+    </div>
+  </aside>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+    <div id="toast-inner" class="glass-panel px-4 py-2.5 rounded-xl border border-cyan-400/50 shadow-2xl flex items-center gap-2.5 text-xs font-mono-tech text-white">
+      <i id="toast-icon" class="fa-solid fa-circle-info text-cyan-400"></i>
+      <span id="toast-text">Notification</span>
+    </div>
+  </div>
+
+  <!-- BOTTOM COMMAND DOCK -->
+  <footer class="absolute bottom-3 left-0 right-0 z-20 px-3 md:px-6 pointer-events-none flex flex-wrap items-center justify-center gap-2.5">
+    <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 md:gap-2 shadow-2xl">
+      
+      <!-- Play / Pause -->
+      <button id="btn-play-pause" class="cyber-btn px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-mono-tech text-xs font-semibold flex items-center gap-2">
+        <i id="icon-play-pause" class="fa-solid fa-pause"></i>
+        <span id="label-play-pause">PAUSE</span>
+      </button>
+
+      <!-- Single Step -->
+      <button id="btn-step" class="cyber-btn px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-slate-200 font-mono-tech text-xs flex items-center gap-1.5" title="Step 1 Discrete Logic Tick">
+        <i class="fa-solid fa-forward-step"></i>
+        <span class="hidden sm:inline">STEP</span>
+      </button>
+
+      <!-- Restart Simulation -->
+      <button id="btn-restart" class="cyber-btn px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-slate-200 font-mono-tech text-xs flex items-center gap-1.5" title="Restart Current Blueprint">
+        <i class="fa-solid fa-rotate-right"></i>
+        <span class="hidden sm:inline">RESTART</span>
+      </button>
+
+      <div class="h-6 w-px bg-slate-700/80 mx-0.5"></div>
+
+      <!-- Speed Multipliers -->
+      <div class="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-700/60">
+        <button data-speed="1" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono-tech font-bold bg-cyan-500 text-slate-950 transition">1x</button>
+        <button data-speed="2" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono-tech font-bold text-slate-400 hover:text-white transition">2x</button>
+        <button data-speed="4" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono-tech font-bold text-slate-400 hover:text-white transition">4x</button>
+        <button data-speed="8" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-mono-tech font-bold text-slate-400 hover:text-white transition">8x</button>
+      </div>
+
+      <div class="h-6 w-px bg-slate-700/80 mx-0.5"></div>
+
+      <!-- Inject Robot Fault [F] -->
+      <button id="btn-inject-fault" class="cyber-btn px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-mono-tech text-xs font-semibold flex items-center gap-1.5" title="Shortcut [F]: Fail a Random Active Robot">
+        <i class="fa-solid fa-bolt"></i>
+        <span>FAIL ROBOT [F]</span>
+      </button>
+
+      <!-- Toggle Stigmergy Heatmap Tiles [M] -->
+      <button id="btn-toggle-markers" class="cyber-btn px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-mono-tech text-xs font-semibold flex items-center gap-1.5" title="Shortcut [M]: Show/Hide Marker Floor Tiles">
+        <i class="fa-solid fa-fire"></i>
+        <span id="label-toggle-markers">HEATMAP: ON [M]</span>
+      </button>
+
+      <!-- Reset Camera [R] -->
+      <button id="btn-reset-cam" class="cyber-btn px-2.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-slate-300 font-mono-tech text-xs" title="Shortcut [R]: Reset Orbit Camera">
+        <i class="fa-solid fa-video"></i>
+      </button>
+
+      <div class="h-6 w-px bg-slate-700/80 mx-0.5"></div>
+
+      <!-- Open 2D Blueprint Editor Drawer -->
+      <button id="btn-open-editor" class="cyber-btn px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-mono-tech text-xs font-bold flex items-center gap-2 shadow-lg shadow-cyan-500/20">
+        <i class="fa-solid fa-pen-ruler"></i>
+        <span>BLUEPRINT STUDIO</span>
+      </button>
+
+      <!-- Open PS4 Benchmark Charts Modal -->
+      <button id="btn-open-benchmarks" class="cyber-btn px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-mono-tech text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+        <i class="fa-solid fa-chart-line"></i>
+        <span>PS4 BENCHMARKS</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: 2D BLUEPRINT DESIGNER & SWARM CONFIGURATION STUDIO           -->
+  <!-- ===================================================================== -->
+  <div id="modal-blueprint" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-3 md:p-6">
+    <div class="glass-panel rounded-2xl w-full max-w-4xl border border-cyan-500/40 shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+      
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400">
+            <i class="fa-solid fa-drafting-compass text-lg"></i>
+          </div>
+          <div>
+            <h2 class="text-base md:text-lg font-bold text-white tracking-tight">Swarm Construction — Blueprint Designer</h2>
+            <p class="text-xs text-slate-400 font-mono-tech">16&times;6 Structural Elevation Grid &bull; Every '#' block must connect to ground row</p>
+          </div>
+        </div>
+        <button id="btn-close-editor" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 md:p-6 overflow-y-auto space-y-5">
+        
+        <!-- Top Row: Presets + File Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-mono-tech text-slate-400 mr-1">Presets:</span>
+            <button data-preset="Fortress 3D" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-amber-950/80 hover:bg-amber-900 border border-amber-500/50 text-amber-300 transition">Fortress 3D</button>
+            <button data-preset="House 3D" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-amber-950/80 hover:bg-amber-900 border border-amber-500/50 text-amber-300 transition">House 3D</button>
+            <button data-preset="Archway Wall (Doorway)" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-300 transition">Archway Wall (Doorway)</button>
+            <button data-preset="Window Wall" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 transition">Window Wall</button>
+            <button data-preset="Solid Wall" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 transition">Solid Wall</button>
+            <button data-preset="Pyramid" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 transition">Pyramid</button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="btn-bp-clear" class="px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-slate-800 hover:bg-rose-950/80 border border-slate-600 hover:border-rose-500/50 text-slate-200 hover:text-rose-300 transition">
+              <i class="fa-solid fa-eraser mr-1"></i>Clear
+            </button>
+            <button id="btn-bp-save" class="px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition">
+              <i class="fa-solid fa-download mr-1"></i>Save JSON
+            </button>
+            <label class="px-3 py-1.5 rounded-lg text-xs font-mono-tech bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition cursor-pointer">
+              <i class="fa-solid fa-upload mr-1"></i>Load JSON
+              <input id="input-bp-load" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Interactive 16x6 Grid Canvas -->
+        <div class="bg-slate-950/90 p-4 rounded-xl border border-slate-800 flex flex-col items-center">
+          <div class="w-full flex justify-between text-[11px] font-mono-tech text-slate-400 mb-2 px-1">
+            <span>TOP LEVEL (Level 5) &mdash; Click &amp; drag to paint/erase structural blocks</span>
+            <span id="bp-block-count" class="text-amber-400 font-bold">28 Blocks</span>
+          </div>
+          
+          <div id="blueprint-grid" class="grid grid-cols-16 gap-1 w-full max-w-2xl select-none" style="grid-template-columns: repeat(16, minmax(0, 1fr));"></div>
+          
+          <div class="w-full max-w-2xl h-2.5 bg-gradient-to-r from-slate-800 via-cyan-900/60 to-slate-800 rounded-b-lg mt-1 flex items-center justify-center">
+            <span class="text-[9px] font-mono-tech uppercase tracking-widest text-cyan-300">GROUND FOUNDATION (Level 0, Y = 0)</span>
+          </div>
+        </div>
+
+        <!-- Swarm Parameters & Toggles -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-900/50 p-4 rounded-xl border border-slate-800">
+          
+          <!-- Robot Count Slider -->
+          <div class="flex flex-col justify-center">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono-tech uppercase text-slate-300 font-semibold">
+                <i class="fa-solid fa-users-gear text-cyan-400 mr-1.5"></i>Swarm Robot Count (3–50)
+              </span>
+              <span id="editor-robot-val" class="px-2.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono-tech text-sm font-bold">20</span>
+            </div>
+            <input id="editor-robot-slider" type="range" min="3" max="50" value="20" class="w-full accent-cyan-400 cursor-pointer h-2 bg-slate-800 rounded-lg" />
+            <div class="flex justify-between text-[10px] font-mono-tech text-slate-500 mt-1">
+              <span>3 Agents</span>
+              <span>PS4 Default (12)</span>
+              <span>50 Agents</span>
+            </div>
+          </div>
+
+          <!-- Dual Depot & Stigmergy Checkboxes -->
+          <div class="flex flex-col justify-center gap-2.5">
+            <label class="flex items-center gap-3 p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 hover:border-cyan-500/40 cursor-pointer transition">
+              <input id="chk-dual-depot" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded" />
+              <div>
+                <div class="text-xs font-semibold text-white">Dual Depot Mode (2 Pickup Points)</div>
+                <div class="text-[11px] text-slate-400 font-mono-tech">Depots at (1, 4) &amp; (width-2, 4) vs Single (0, 4)</div>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 hover:border-amber-500/40 cursor-pointer transition">
+              <input id="chk-use-markers" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
+              <div>
+                <div class="text-xs font-semibold text-white">Stigmergy Pheromone Markers (v6)</div>
+                <div class="text-[11px] text-slate-400 font-mono-tech">Dijkstra cost = 1 / (1 + 0.25 &times; marker), Evap = 0.96</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Validation Status Line -->
+        <div id="bp-status-msg" class="text-xs font-mono-tech text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 rounded-lg px-3.5 py-2 flex items-center gap-2">
+          <i class="fa-solid fa-circle-check"></i>
+          <span>Tip: Leave side margins empty so robots can walk around the wall!</span>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-4 border-t border-slate-800 bg-slate-900/80 flex flex-wrap items-center justify-between gap-3">
+        <button id="btn-editor-run-bench" class="cyber-btn px-4 py-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-400/40 text-indigo-200 font-mono-tech text-xs font-bold flex items-center gap-2">
+          <i class="fa-solid fa-chart-column"></i>
+          <span>Run PS4 Benchmark Charts on This Blueprint</span>
+        </button>
+
+        <button id="btn-editor-launch" class="cyber-btn px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-mono-tech text-xs font-extrabold flex items-center gap-2 shadow-lg shadow-emerald-500/25">
+          <i class="fa-solid fa-rocket"></i>
+          <span>APPLY &amp; LAUNCH 60 FPS 3D SIMULATION</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: PS4 HEADLESS BENCHMARK SUITE (CHART.JS)                      -->
+  <!-- ===================================================================== -->
+  <div id="modal-benchmarks" class="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-3 md:p-6">
+    <div class="glass-panel rounded-2xl w-full max-w-6xl border border-emerald-500/40 shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+      
+      <!-- Header -->
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+            <i class="fa-solid fa-chart-line text-lg"></i>
+          </div>
+          <div>
+            <h2 class="text-base md:text-lg font-bold text-white tracking-tight">PS4 Headless Benchmark Suite — Depot vs. Stigmergy Markers vs. Baseline</h2>
+            <p class="text-xs text-slate-400 font-mono-tech">Averaged over 3 deterministic seeds (1, 2, 3) on active blueprint &bull; Exact port of generate_ps4_charts()</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-rerun-benchmarks" class="cyber-btn px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-mono-tech text-xs font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-play"></i> Re-Run Suite
+          </button>
+          <button id="btn-close-benchmarks" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress Bar during Headless Computation -->
+      <div id="bench-progress-wrap" class="px-6 py-3 bg-slate-900/90 border-b border-slate-800">
+        <div class="flex items-center justify-between text-xs font-mono-tech mb-1.5">
+          <span id="bench-progress-text" class="text-cyan-300 flex items-center gap-2">
+            <i class="fa-solid fa-gear fa-spin"></i> Running headless simulations...
+          </span>
+          <span id="bench-progress-pct" class="text-emerald-400 font-bold">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="bench-progress-bar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 bg-slate-900/70 border-b border-slate-800 flex flex-wrap items-center gap-3 text-xs font-mono-tech text-slate-300">
+        <label>Seeds <input id="exp-seeds" type="number" min="1" max="20" value="3" class="w-14 bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 text-white"></label>
+        <label class="flex items-center gap-1"><input id="exp-r50" type="checkbox" class="accent-emerald-500"> include 50 robots (slow)</label>
+        <span class="text-slate-500">4 walls &times; 3 conditions &times; robots 10/20/30 &times; fail 0/10/30% (inject at tick 15, cap 3000)</span>
+        <button id="exp-dl-raw" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">results_raw.csv</button>
+        <button id="exp-dl-sum" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">results_summary.csv</button>
+        <button id="exp-dl-cfg" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">config.json</button>
+      </div>
+      <div id="exp-sanity" class="px-6 py-2 text-[11px] font-mono-tech text-amber-300 bg-slate-950/70 border-b border-slate-800">Press Re-Run Suite. Honest notes: unfinished runs are NOT averaged in (see chart 3); robots have global knowledge; markers are an ACO-style heuristic (no PSO); in the original experiments the 2nd depot gave the speedup, markers gave none.</div>
+      <!-- Charts Grid -->
+      <div class="p-5 md:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Chart 1: Build Time vs Swarm Size -->
+        <div class="bg-slate-950/80 p-4 rounded-xl border border-slate-800 flex flex-col">
+          <h3 class="text-xs font-mono-tech uppercase tracking-wider text-cyan-400 font-bold mb-1">1. Build time vs robots (0% failures)</h3>
+          <p class="text-[11px] text-slate-400 mb-3">Mean ticks, finished runs only, pooled over the 4 walls</p>
+          <div class="relative flex-1 min-h-[250px]">
+            <canvas id="chart-build-time"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Swarm Efficiency (Congestion Curve) -->
+        <div class="bg-slate-950/80 p-4 rounded-xl border border-slate-800 flex flex-col">
+          <h3 class="text-xs font-mono-tech uppercase tracking-wider text-blue-400 font-bold mb-1">2. Build time vs failure rate</h3>
+          <p class="text-[11px] text-slate-400 mb-3">Two depots + markers, one line per robot count</p>
+          <div class="relative flex-1 min-h-[250px]">
+            <canvas id="chart-efficiency"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 3: Fault Tolerance (20 Robots, full v6) -->
+        <div class="bg-slate-950/80 p-4 rounded-xl border border-slate-800 flex flex-col">
+          <h3 class="text-xs font-mono-tech uppercase tracking-wider text-emerald-400 font-bold mb-1">3. Runs that never finished (%)</h3>
+          <p class="text-[11px] text-slate-400 mb-3">Share of runs hitting the tick cap, by failure rate</p>
+          <div class="relative flex-1 min-h-[250px]">
+            <canvas id="chart-fault"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Table Footer -->
+      <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-900/60 flex flex-wrap items-center justify-between text-xs font-mono-tech text-slate-400 gap-2">
+        <span id="bench-summary-stat">Ready to evaluate single-depot baseline vs. dual-depot + v6 stigmergy markers.</span>
+        <span class="text-slate-500">Max Cap: 1500 Ticks / Run</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION SCRIPT: BACKEND (SWARM V6) + FRONTEND (THREE.JS 60FPS)    -->
+  <!-- ===================================================================== -->
+  <script>
+    /***************************************************************************
+     * PART B: EXACT PYTHON BACKEND PORT (swarm_v6.py & main.py constants/logic)
+     ***************************************************************************/
+    const PRESET_BLUEPRINTS = {
+      "Archway Wall (Doorway)": [
+        "................",
+        "....########....",
+        "....###..###....",
+        "....###..###....",
+        "....###..###....",
+        "....###..###....",
+      ],
+      "Window Wall": [
+        "................",
+        "....########....",
+        "....###..###....",
+        "....###..###....",
+        "....########....",
+        "....########....",
+      ],
+      "Solid Wall": [
+        "................",
+        "................",
+        "....########....",
+        "....########....",
+        "....########....",
+        "....########....",
+      ],
+      "Pyramid": [
+        "................",
+        ".......##.......",
+        "......####......",
+        ".....######.....",
+        "....########....",
+        "...##########...",
+      ],
+    };
+
+    const DEFAULT_ROBOTS = 20;
+    const SEED = 42;
+    const BASE_TICK_SECONDS = 0.22;
+    const RENDER_FPS = 60;
+
+    // 3D World Dimensions (in meters)
+    const CELL = 1.25;
+    const BLOCK_HEIGHT = 0.80;
+    const BLOCK_WIDTH = 1.14;
+    const ROBOT_Z = 0.36;
+
+    // Backend Configuration
+    const WALL_LANE_Y = 0;
+    const BUILD_LANES = [-1, 1];
+    const GROUND_LANES = [-2, -1, 0, 1, 2, 3, 4, 5];
+    const DEPOT = [0, 4];
+    const PICKUP_RADIUS = 1;
+
+    // Stigmergy Marker Knobs (v6)
+    const EVAPORATION = 0.96;
+    const MARKER_MIN = 0.05;
+    const MARKER_MAX = 5.0;
+    const DEPOSIT_Q = 18.0;
+    const MARKER_PULL = 0.25;
+    const MARKED_THRESHOLD = 0.5;
+    const MARKER_LEVELS = 12;
+
+    // Exact 6-color Palette from main.py
+    const PALETTE = [
+      [0.15, 0.75, 0.95], // Cyan
+      [1.00, 0.58, 0.20], // Orange
+      [0.42, 0.86, 0.50], // Mint Green
+      [0.78, 0.50, 0.96], // Purple
+      [0.98, 0.80, 0.24], // Yellow
+      [0.22, 0.86, 0.80], // Teal
+    ];
+
+    // Helper key encoders for coordinate tuples (col, lane) or (level, col)
+    const keyOf = (a, b) => `${a},${b}`;
+    const parseKey = (k) => {
+      const idx = k.indexOf(',');
+      return [parseInt(k.slice(0, idx), 10), parseInt(k.slice(idx + 1), 10)];
+    };
+
+    // Deterministic Seeded PRNG (Mulberry32)
+    class SeededRandom {
+      constructor(seed = 42) {
+        this.state = seed >>> 0;
+      }
+      random() {
+        let t = (this.state += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      choice(arr) {
+        return arr[Math.floor(this.random() * arr.length)];
+      }
+      shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(this.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+      }
+    }
+
+    /**
+     * Every '#' block must connect to the ground row (no floating blocks).
+     */
+    function validate_blueprint(grid) {
+      if (!grid || !grid.length || !grid[0].length) {
+        throw new Error("Blueprint is empty.");
+      }
+      const height = grid.length;
+      const width = grid[0].length;
+      const blocks = new Set();
+      for (let r = 0; r < height; r++) {
+        for (let c = 0; c < width; c++) {
+          if (grid[r][c] === "#") blocks.add(keyOf(r, c));
+        }
+      }
+      if (blocks.size === 0) {
+        throw new Error("Draw at least one block.");
+      }
+      const supported = new Set();
+      const queue = [];
+      for (let c = 0; c < width; c++) {
+        if (grid[height - 1][c] === "#") {
+          const k = keyOf(height - 1, c);
+          supported.add(k);
+          queue.push([height - 1, c]);
+        }
+      }
+      while (queue.length > 0) {
+        const [r, c] = queue.shift();
+        const dirs = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+        for (const [nr, nc] of dirs) {
+          const nk = keyOf(nr, nc);
+          if (blocks.has(nk) && !supported.has(nk)) {
+            supported.add(nk);
+            queue.push([nr, nc]);
+          }
+        }
+      }
+      if (supported.size !== blocks.size) {
+        throw new Error("Floating blocks detected! Every block must connect to the ground.");
+      }
+    }
+
+    let LMIN = -2, LMAX = 5, OBST = new Set();
+    const k3 = (l, c, n) => l + "," + c + "," + n;
+    const SIDE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    const SPAN = 4; // a block may hang up to SPAN cells from a supported block (glued bricks: roofs, lintels)
+    function setWorld(sc) { LMIN = sc.lmin; LMAX = sc.lmax; OBST = sc.obst; }
+    function neighbours(col, lane, width) {
+      const res = [];
+      for (const [dc, dl] of SIDE) {
+        const nc = col + dc, nl = lane + dl;
+        if (nc >= 0 && nc < width && nl >= LMIN && nl <= LMAX) res.push([nc, nl]);
+      }
+      return res;
+    }
+    function dist_from_depot(col, lane, depot = DEPOT) {
+      return Math.abs(col - depot[0]) + Math.abs(lane - depot[1]);
+    }
+    // ground cells a robot cannot enter: built level-0 blocks, depot pallets, static obstacles
+    function get_wall_obstacles(ground, depots) {
+      const obs = new Set(ground);
+      for (const k of OBST) obs.add(k);
+      for (const [dc, dl] of depots) obs.add(keyOf(dc, dl));
+      return obs;
+    }
+    function supported(l, c, n, b) { return l === 0 || b.has(k3(l - 1, c, n)); }
+    function anchored(l, c, n, b, d) {
+      if (!b.has(k3(l, c, n))) return false;
+      if (supported(l, c, n, b)) return true;
+      if (d === 0) return false;
+      for (const [dc, dn] of SIDE) if (anchored(l, c + dc, n + dn, b, d - 1)) return true;
+      return false;
+    }
+    // Gravity rule: ground, on a block, or bridged sideways (<= SPAN cells) from a supported block
+    function can_build(l, c, n, b) {
+      if (b.has(k3(l, c, n))) return false;
+      if (supported(l, c, n, b)) return true;
+      for (const [dc, dn] of SIDE) if (anchored(l, c + dc, n + dn, b, SPAN - 1)) return true;
+      return false;
+    }
+    // robot stands on any free ground cell orthogonally next to the target column and reaches up with its lift arm
+    function get_stand_cells(c, n, posKey, blockedSet, width) {
+      const res = [];
+      for (const [x, y] of neighbours(c, n, width)) {
+        const ck = keyOf(x, y);
+        if (!blockedSet.has(ck) || ck === posKey) res.push([x, y]);
+      }
+      return res;
+    }
+    function step_cost(cellKey, markersMap) {
+      if (!markersMap) return 1.0;
+      const m = markersMap.get(cellKey) || 0.0;
+      return 1.0 / (1.0 + MARKER_PULL * m);
+    }
+
+    // Min-Heap Priority Queue for Dijkstra
+    class MinHeap {
+      constructor() {
+        this.data = [];
+      }
+      push(item) {
+        this.data.push(item);
+        this._up(this.data.length - 1);
+      }
+      pop() {
+        if (this.data.length === 0) return null;
+        const top = this.data[0];
+        const bottom = this.data.pop();
+        if (this.data.length > 0) {
+          this.data[0] = bottom;
+          this._down(0);
+        }
+        return top;
+      }
+      get size() {
+        return this.data.length;
+      }
+      _compare(a, b) {
+        if (a[0] !== b[0]) return a[0] - b[0];
+        return a[1] - b[1];
+      }
+      _up(i) {
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (this._compare(this.data[i], this.data[p]) < 0) {
+            const tmp = this.data[i];
+            this.data[i] = this.data[p];
+            this.data[p] = tmp;
+            i = p;
+          } else break;
+        }
+      }
+      _down(i) {
+        const len = this.data.length;
+        while ((i << 1) + 1 < len) {
+          let left = (i << 1) + 1;
+          let right = left + 1;
+          let smallest = i;
+          if (this._compare(this.data[left], this.data[smallest]) < 0) smallest = left;
+          if (right < len && this._compare(this.data[right], this.data[smallest]) < 0) smallest = right;
+          if (smallest !== i) {
+            const tmp = this.data[i];
+            this.data[i] = this.data[smallest];
+            this.data[smallest] = tmp;
+            i = smallest;
+          } else break;
+        }
+      }
+    }
+
+    function dijkstra(startPos, blockedSet, width, markersMap = null, goalsSet = null) {
+      const startKey = keyOf(startPos[0], startPos[1]);
+      const cost = new Map([[startKey, 0.0]]);
+      const came_from = new Map([[startKey, null]]);
+      const heap = new MinHeap();
+      heap.push([0.0, 0, startPos[0], startPos[1]]);
+      let counter = 1;
+      const done = new Set();
+
+      while (heap.size > 0) {
+        const [c, , curCol, curLane] = heap.pop();
+        const curKey = keyOf(curCol, curLane);
+        if (done.has(curKey)) continue;
+        done.add(curKey);
+        if (goalsSet !== null && goalsSet.has(curKey)) break;
+
+        for (const [nc, nl] of neighbours(curCol, curLane, width)) {
+          const nKey = keyOf(nc, nl);
+          if (blockedSet.has(nKey) || done.has(nKey)) continue;
+          const ncCost = c + step_cost(nKey, markersMap);
+          const prevCost = cost.has(nKey) ? cost.get(nKey) : Infinity;
+          if (ncCost < prevCost - 1e-12) {
+            cost.set(nKey, ncCost);
+            came_from.set(nKey, curKey);
+            heap.push([ncCost, counter, nc, nl]);
+            counter++;
+          }
+        }
+      }
+      return { cost, came_from };
+    }
+
+    function build_path(came_from, goalKey) {
+      const path = [];
+      let cur = goalKey;
+      while (cur !== null && cur !== undefined) {
+        path.push(parseKey(cur));
+        cur = came_from.get(cur);
+      }
+      path.reverse();
+      return path;
+    }
+
+    function compareCellsTuple(a, b) {
+      if (a[0] !== b[0]) return a[0] - b[0];
+      return a[1] - b[1];
+    }
+
+    function route_path(startPos, goalsList, blockedSet, width, markersMap = null) {
+      const startKey = keyOf(startPos[0], startPos[1]);
+      const goalsSet = new Set(goalsList.map(g => keyOf(g[0], g[1])));
+      if (goalsSet.has(startKey)) return [startPos];
+
+      const { cost, came_from } = dijkstra(startPos, blockedSet, width, markersMap, goalsSet);
+      const reachable = goalsList.filter(g => {
+        const gk = keyOf(g[0], g[1]);
+        return cost.has(gk) && came_from.has(gk);
+      });
+      if (reachable.length === 0) return null;
+
+      reachable.sort((a, b) => {
+        const ca = cost.get(keyOf(a[0], a[1]));
+        const cb = cost.get(keyOf(b[0], b[1]));
+        if (Math.abs(ca - cb) > 1e-12) return ca - cb;
+        return compareCellsTuple(a, b);
+      });
+      const best = reachable[0];
+      return build_path(came_from, keyOf(best[0], best[1]));
+    }
+
+    function plan_trip(pos, todo, built, blocked, width, markersMap = null, others = new Set()) {
+      const { cost } = dijkstra(pos, blocked, width, markersMap, null);
+      const posKey = keyOf(pos[0], pos[1]);
+      let best = null;
+      for (const [l, c, n] of todo) {
+        if (l === 0 && others.has(keyOf(c, n))) continue;
+        if (!can_build(l, c, n, built)) continue;
+        let st = null, sc = Infinity;
+        for (const s of get_stand_cells(c, n, posKey, blocked, width)) {
+          const v = cost.get(keyOf(s[0], s[1]));
+          if (v === undefined) continue;
+          if (v < sc - 1e-12 || (Math.abs(v - sc) <= 1e-12 && compareCellsTuple(s, st) < 0)) { sc = v; st = s; }
+        }
+        if (st && (best === null || sc < best.sc)) best = { sc, target: [l, c, n] };
+      }
+      return best === null ? null : { target: best.target };
+    }
+
+    class Robot {
+      constructor(robot_id, pos) {
+        this.robot_id = robot_id;
+        this.pos = [...pos];
+        this.previous_pos = [...pos];
+        this.yaw = 0.0;
+        this.previous_yaw = 0.0;
+        this.carrying = false;
+        this.target = null;         // [level, col] or null
+        this.placing_target = null; // [level, col] or null
+        this.failed = false;
+        this.trail = [];            // list of cell keys walked since pickup
+      }
+    }
+
+    function step_to(robot, next_cell, swarm_stats = null, markersMap = null) {
+      const dc = next_cell[0] - robot.pos[0];
+      const dl = next_cell[1] - robot.pos[1];
+      if (dc !== 0 || dl !== 0) {
+        robot.yaw = Math.atan2(dl, dc);
+      }
+      robot.pos = [next_cell[0], next_cell[1]];
+      const nKey = keyOf(next_cell[0], next_cell[1]);
+      if (robot.carrying) {
+        robot.trail.push(nKey);
+      }
+      if (swarm_stats !== null && robot.carrying) {
+        swarm_stats.carry_steps += 1;
+        if (markersMap && (markersMap.get(nKey) || 0.0) >= MARKED_THRESHOLD) {
+          swarm_stats.marked_carry_steps += 1;
+        }
+      }
+    }
+
+    function wiggle(robot, blockedSet, width, rng, stats = null) {
+      const free = neighbours(robot.pos[0], robot.pos[1], width).filter(
+        n => !blockedSet.has(keyOf(n[0], n[1]))
+      );
+      if (free.length > 0 && rng.random() < 0.5) {
+        step_to(robot, rng.choice(free), stats);
+      }
+    }
+
+    function deposit_trail(robot, markersMap) {
+      const uniqueCells = [...new Set(robot.trail)];
+      if (uniqueCells.length === 0) return 0;
+      const amount = DEPOSIT_Q / uniqueCells.length;
+      for (const cellKey of uniqueCells) {
+        const cur = markersMap.get(cellKey) || 0.0;
+        markersMap.set(cellKey, Math.min(MARKER_MAX, cur + amount));
+      }
+      return uniqueCells.length;
+    }
+
+    function robot_step(robot, S) {
+      if (robot.failed) return;
+      if (robot.placing_target !== null) {
+        robot.placing_target = null; robot.carrying = false; robot.target = null; return;
+      }
+      const { robots, built, todo, pickupList, pickupSet, depots, width, rng, markers, stats } = S;
+      const others = new Set();
+      for (const r of robots) if (r !== robot) others.add(keyOf(r.pos[0], r.pos[1]));
+      const blocked = get_wall_obstacles(S.ground, depots);
+      for (const o of others) blocked.add(o);
+      const posKey = keyOf(robot.pos[0], robot.pos[1]);
+
+      if (!robot.carrying) {
+        if (pickupSet.has(posKey)) { robot.carrying = true; robot.target = null; robot.trail = [posKey]; return; }
+        const goals = pickupList.filter(c => !blocked.has(keyOf(c[0], c[1])));
+        const path = route_path(robot.pos, goals, blocked, width, markers);
+        if (path !== null && path.length > 1) step_to(robot, path[1], stats, markers);
+        else wiggle(robot, blocked, width, rng, stats);
+        return;
+      }
+      if (robot.target !== null && !can_build(robot.target[0], robot.target[1], robot.target[2], built)) robot.target = null;
+      if (robot.target === null) {
+        const trip = plan_trip(robot.pos, todo, built, blocked, width, markers, others);
+        if (trip === null) { wiggle(robot, blocked, width, rng, stats); return; }
+        robot.target = trip.target;
+      }
+      const [tl, tc, tn] = robot.target;
+      const stand = get_stand_cells(tc, tn, posKey, blocked, width);
+      const path = route_path(robot.pos, stand, blocked, width, markers);
+      if (path === null) wiggle(robot, blocked, width, rng, stats);
+      else if (path.length === 1) {
+        if (tl === 0 && others.has(keyOf(tc, tn))) return;
+        if (can_build(tl, tc, tn, built)) {
+          robot.yaw = Math.atan2(tn - robot.pos[1], tc - robot.pos[0]);
+          robot.placing_target = [tl, tc, tn];
+          built.add(k3(tl, tc, tn));
+          if (tl === 0) S.ground.add(keyOf(tc, tn));
+          const i = todo.findIndex(t => t[0] === tl && t[1] === tc && t[2] === tn);
+          if (i >= 0) todo.splice(i, 1);
+          if (markers !== null) { const n = deposit_trail(robot, markers); if (stats !== null && n > 0) stats.deposits += 1; }
+          robot.trail = [];
+        }
+      } else step_to(robot, path[1], stats, markers);
+    }
+
+    class Swarm {
+      // sc = scenario {W,lmin,lmax,H,targets:[[level,col,lane]],dual,single,obst,startBox,wallLane,site,camDist}
+      constructor(sc, robot_count, seed, use_aco = true, dual_depot = null, use_markers = null) {
+        this.scn = sc; setWorld(sc);
+        this.width = sc.W; this.height = sc.H;
+        this.rng = new SeededRandom(seed);
+        this.use_aco = use_aco;
+        this.dual_depot = dual_depot === null ? use_aco : dual_depot;
+        this.use_markers = use_markers === null ? use_aco : use_markers;
+        this.depots = this.dual_depot ? sc.dual : sc.single;
+        const depotSet = new Set(this.depots.map(d => keyOf(d[0], d[1])));
+        this.todo = sc.targets.map(t => [...t]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+        this.targetsSet = new Set(this.todo.map(t => k3(t[0], t[1], t[2])));
+        this.ground = new Set(this.todo.filter(t => t[0] === 0).map(t => keyOf(t[1], t[2])));  // v7: unbuilt level-0 cells are blocked too
+        this.pickupList = []; this.pickupSet = new Set();
+        const spawn = [];
+        for (let c = 0; c < this.width; c++) for (let l = LMIN; l <= LMAX; l++) {
+          const ck = keyOf(c, l);
+          if (depotSet.has(ck) || sc.obst.has(ck) || l === sc.wallLane || this.ground.has(ck)) continue;
+          if (this.depots.some(d => dist_from_depot(c, l, d) <= PICKUP_RADIUS)) { this.pickupList.push([c, l]); this.pickupSet.add(ck); }
+          if (!sc.startBox || this.depots.some(d => Math.abs(c - d[0]) <= sc.startBox[0] && Math.abs(l - d[1]) <= sc.startBox[1])) spawn.push([c, l]);
+        }
+        spawn.sort((a, b) => {
+          const da = Math.min(...this.depots.map(d => dist_from_depot(a[0], a[1], d)));
+          const db = Math.min(...this.depots.map(d => dist_from_depot(b[0], b[1], d)));
+          return da - db || a[1] - b[1] || a[0] - b[0];
+        });
+        this.robots = [];
+        const n = sc.startBox ? Math.min(robot_count, spawn.length) : robot_count;
+        for (let i = 0; i < n; i++) this.robots.push(new Robot(i, spawn[i % spawn.length]));
+        this.built = new Set();
+        this.markers = this.use_markers ? new Map() : null;
+        this.stats = { carry_steps: 0, marked_carry_steps: 0, deposits: 0 };
+        this.tick = 0; this.finished = false;
+      }
+      logic_tick() {
+        setWorld(this.scn);
+        for (const r of this.robots) { r.previous_pos = [...r.pos]; r.previous_yaw = r.yaw; }
+        const order = [...this.robots];
+        this.rng.shuffle(order);
+        for (const robot of order) robot_step(robot, this);
+        if (this.markers !== null) {
+          for (const [k, v] of this.markers.entries()) {
+            const nv = v * EVAPORATION;
+            if (nv < MARKER_MIN) this.markers.delete(k); else this.markers.set(k, nv);
+          }
+        }
+        this.tick += 1;
+        this.finished = this.built.size === this.targetsSet.size && this.robots.every(r => r.placing_target === null);
+      }
+      marker_grid() { return this.markers ? new Map(this.markers) : new Map(); }
+      inject_failure() {
+        const active = this.robots.filter(r => !r.failed);
+        if (active.length <= 1) return null;
+        const victim = this.rng.choice(active);
+        victim.failed = true; victim.carrying = false; victim.placing_target = null; victim.target = null;
+        return victim;
+      }
+    }
+
+    /*** SCENARIOS: classic wall arena + big 3D arena (far depots, barrier rows with gaps = ACO routes) ***/
+    function wallScenario(rows) {
+      const H = rows.length, W = rows[0].length, t = [];
+      rows.forEach((r, i) => [...r].forEach((ch, c) => { if (ch === "#") t.push([H - 1 - i, c, 0]); }));
+      return { name: "wall", W, lmin: -2, lmax: 5, H, targets: t, dual: [[1, 4], [W - 2, 4]], single: [[0, 4]],
+               obst: new Set(), startBox: null, wallLane: 0, site: [(W - 1) / 2, 0], camDist: Math.max(14.5, W * 1.05) };
+    }
+    // keep only blocks that can really be built: reachable stand cell + gravity rule (simulated build order)
+    function pruneScenario(sc) {
+      setWorld(sc);
+      let T = sc.targets, removed = 0;
+      for (let it = 0; it < 6; it++) {
+        const blocked = new Set(sc.obst);
+        for (const t of T) if (t[0] === 0) blocked.add(keyOf(t[1], t[2]));
+        const R = new Set(), q = [sc.dual[0]];
+        R.add(keyOf(q[0][0], q[0][1]));
+        while (q.length) { const [c, n] = q.pop(); for (const [x, y] of neighbours(c, n, sc.W)) { const k = keyOf(x, y); if (!R.has(k) && !blocked.has(k)) { R.add(k); q.push([x, y]); } } }
+        const built = new Set(); let rest = T.slice(), prog = true;
+        while (prog) {
+          prog = false;
+          rest = rest.filter(t => {
+            if (can_build(t[0], t[1], t[2], built) && neighbours(t[1], t[2], sc.W).some(p => R.has(keyOf(p[0], p[1])))) { built.add(k3(t[0], t[1], t[2])); prog = true; return false; }
+            return true;
+          });
+        }
+        if (!rest.length) break;
+        removed += rest.length;
+        const keep = new Set([...built]);
+        T = T.filter(t => keep.has(k3(t[0], t[1], t[2])));
+      }
+      sc.targets = T; sc.pruned = removed;
+      return sc;
+    }
+    function arena3D(name, T, H, site, cam) {
+      const W = 40, o = new Set();
+      const row = (n, gaps) => { for (let c = 0; c < W; c++) if (!gaps.some(g => c === g || c === g + 1)) o.add(keyOf(c, n)); };
+      row(26, [10, 28]); row(23, [4, 19, 34]);                 // two staggered barrier rows with gaps
+      for (const [c, n] of [[6, 20], [7, 20], [32, 20], [33, 20], [13, 27], [27, 27], [14, 29], [26, 29]]) o.add(keyOf(c, n));
+      return pruneScenario({ name, W, lmin: 0, lmax: 31, H, targets: [...T].map(x => x.split(",").map(Number)),
+        dual: [[6, 30], [33, 30]], single: [[20, 30]], obst: o, startBox: [5, 2], wallLane: -99, site, camDist: cam });
+    }
+    function houseTargets() {
+      const T = new Set(), p = (l, c, n) => T.add(l + "," + c + "," + n);
+      const x0 = 16, x1 = 24, y0 = 8, y1 = 14;
+      for (let l = 0; l < 4; l++) for (let c = x0; c <= x1; c++) for (let n = y0; n <= y1; n++) {
+        if (!(c === x0 || c === x1 || n === y0 || n === y1)) continue;
+        if (n === y1 && c === 20 && l < 2) continue;                                   // door
+        if (l === 1 && ((c === x0 || c === x1) && (n === 10 || n === 12))) continue;   // side windows
+        if (l === 1 && n === y0 && (c === 18 || c === 22)) continue;                   // back windows
+        p(l, c, n);
+      }
+      for (let k = 0; k < 4; k++) for (let c = x0 + k; c <= x1 - k; c++) for (let n = y0 + k; n <= y1 - k; n++) p(4 + k, c, n); // stepped roof
+      for (let l = 6; l <= 9; l++) p(l, 23, 9);                                         // chimney
+      return T;
+    }
+    function fortressTargets() {
+      const T = new Set(), p = (l, c, n) => T.add(l + "," + c + "," + n);
+      const x0 = 12, x1 = 28, y0 = 3, y1 = 19;
+      for (let c = x0; c <= x1; c++) for (let n = y0; n <= y1; n++) {
+        if (!(c === x0 || c === x1 || n === y0 || n === y1)) continue;
+        for (let l = 0; l < 5; l++) { if (n === y1 && (c === 19 || c === 20) && l < 3) continue; p(l, c, n); } // curtain wall + arched gate
+        if ((c + n) % 2 === 0) p(5, c, n);                                                                    // crenellations
+      }
+      const tower = (tc, tn, h) => {
+        for (let l = 0; l < h; l++) for (let c = tc - 1; c <= tc + 1; c++) for (let n = tn - 1; n <= tn + 1; n++) {
+          if (c === tc && n === tn) continue;
+          if (l === h - 1 && (c + n) % 2 !== 0) continue;
+          p(l, c, n);
+        }
+      };
+      for (const [c, n] of [[12, 3], [28, 3], [12, 19], [28, 19]]) tower(c, n, 10);   // corner towers
+      for (const [c, n] of [[20, 3], [12, 11], [28, 11], [17, 19], [22, 19]]) tower(c, n, 8); // mid + gatehouse towers
+      for (let l = 0; l < 7; l++) for (let c = 18; c <= 22; c++) for (let n = 9; n <= 13; n++) {           // keep
+        if (!(c === 18 || c === 22 || n === 9 || n === 13)) continue;
+        if (n === 13 && c === 20 && l < 2) continue;
+        p(l, c, n);
+      }
+      for (let c = 18; c <= 22; c++) for (let n = 9; n <= 13; n++) { p(7, c, n); if ((c === 18 || c === 22) && (n === 9 || n === 13)) for (let l = 8; l < 11; l++) p(l, c, n); else if ((c + n) % 2 === 0 && (c === 18 || c === 22 || n === 9 || n === 13)) p(8, c, n); }
+      const hut = (xa, xb, ya, yb, h, dc, dn) => {       // courtyard buildings with flat roof slab
+        for (let l = 0; l < h; l++) for (let c = xa; c <= xb; c++) for (let n = ya; n <= yb; n++) {
+          if (!(c === xa || c === xb || n === ya || n === yb)) continue;
+          if (c === dc && n === dn && l < 2) continue;
+          p(l, c, n);
+        }
+        for (let c = xa; c <= xb; c++) for (let n = ya; n <= yb; n++) p(h, c, n);
+      };
+      hut(14, 16, 6, 10, 3, 16, 8); hut(24, 26, 12, 16, 3, 24, 14);
+      return T;
+    }
+    const SCEN3D = {
+      "House 3D": () => arena3D("House 3D", houseTargets(), 10, [20, 11], 46),
+      "Fortress 3D": () => arena3D("Fortress 3D", fortressTargets(), 11, [20, 12], 62),
+    };
+
+    /***************************************************************************
+     * PART A: THREE.JS 60 FPS 3D VISUALIZATION ENGINE & UI CONTROLLER
+     ***************************************************************************/
+    function world_x(col, width) {
+      return (col - (width - 1) / 2.0) * CELL;
+    }
+    function world_y(lane) {
+      return lane * CELL;
+    }
+    function smoothstep(t) {
+      t = Math.max(0.0, Math.min(1.0, t));
+      return t * t * (3.0 - 2.0 * t);
+    }
+    function lerp_angle(a, b, t) {
+      const diff = ((b - a + Math.PI) % (2.0 * Math.PI) + 2.0 * Math.PI) % (2.0 * Math.PI) - Math.PI;
+      return a + diff * t;
+    }
+    function marker_color_rgb(level) {
+      const t = (level - 1) / Math.max(1, MARKER_LEVELS - 1);
+      return [1.0 - 0.12 * t, 0.92 - 0.78 * t, 0.38 - 0.32 * t];
+    }
+
+    // Global App State
+    let currentBlueprintName = "Fortress 3D";
+    let activeBlueprint = [...PRESET_BLUEPRINTS["Archway Wall (Doorway)"]];
+    let editorGridState = activeBlueprint.map(r => r.split(""));
+    let numRobotsConfig = DEFAULT_ROBOTS;
+    let use3D = "Fortress 3D";
+    function currentScenario() { return use3D ? SCEN3D[use3D]() : wallScenario(activeBlueprint); }
+    let dualDepotConfig = true;
+    let useMarkersConfig = true;
+
+    let swarm = null;
+    let paused = false;
+    let speedMultiplier = 1.0;
+    let markersVisible = true;
+    let lastFrameTime = performance.now();
+    let tickElapsed = 0.0;
+    let completionLogged = false;
+
+    // Three.js Scene Objects
+    let scene, camera, renderer, controls, dirLight;
+    let worldGroup = null;
+    let robotVisuals = [];
+    let builtBlockMeshes = new Map();
+    let markerTileMeshes = new Map();
+    let markerTileLevels = new Map();
+    let faultParticles = [];
+
+    // Keyboard State for Smooth Orbit / Zoom
+    const keysDown = new Set();
+
+    function initThreeJS() {
+      const container = document.getElementById("canvas-container");
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060a10);
+      scene.fog = new THREE.FogExp2(0x060a10, 0.005);
+
+      // Note: In PyBullet Z is up. In Three.js we use Y as up, so:
+      // PyBullet (X, Y, Z) -> Three.js (X, Z_up, -Y_depth)
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 600);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03;
+      controls.minDistance = 4.0;
+      controls.maxDistance = 42.0;
+
+      // Scene Lighting
+      const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.65);
+      scene.add(hemiLight);
+
+      dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+      dirLight.position.set(14, 24, 16);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 60;
+      const d = 18;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight); scene.add(dirLight.target);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      rimLight.position.set(-16, 12, -14);
+      scene.add(rimLight);
+
+      window.addEventListener("resize", onWindowResize);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // Coordinate conversion helper: PyBullet (x, y, z) -> Three.js Vector3(x, z, -y)
+    // Wait: in PyBullet camera Yaw=32, Pitch=-32 looks at the floor where lane 4 is depot (in front of wall Y=0).
+    // Let's map PyBullet (x, y, z) -> Three.js (x, z, y) so positive lane Y (+4 depot) is toward +Z (front of camera)!
+    function toThreePos(px, py, pz) {
+      return new THREE.Vector3(px, pz, py);
+    }
+
+    const BW = 1.18; // block footprint (cell = 1.25)
+    let instBuilt = null, instGhost = null, instMark = null, drawn = new Set(), ghostIdx = new Map();
+    const _d = { o: null, c: null };
+    function dummy() { if (!_d.o) { _d.o = new THREE.Object3D(); _d.c = new THREE.Color(); } return _d.o; }
+    function resetCameraForSwarm(sw) {
+      const sc = sw.scn, d = sc.camDist;
+      const tx = world_x(sc.site[0], sw.width), ty = world_y(sc.site[1]);
+      controls.target.set(tx, Math.max(1.2, sw.height * BLOCK_HEIGHT * 0.35), ty);
+      camera.position.set(tx + d * 0.5, d * 0.55, ty + d * 0.85);
+      controls.maxDistance = Math.max(42, d * 2.6);
+      controls.update();
+    }
+
+    function buildThreeWorld(sw) {
+      if (worldGroup) scene.remove(worldGroup);
+      worldGroup = new THREE.Group(); scene.add(worldGroup);
+      robotVisuals = []; faultParticles = []; drawn = new Set(); ghostIdx = new Map();
+      const sc = sw.scn, W = sw.width, nl = sc.lmax - sc.lmin + 1;
+      const cy = ((sc.lmin + sc.lmax) / 2) * CELL, fw = W * CELL + 6, fd = nl * CELL + 6;
+      const d = dummy();
+
+      // floor + grid
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.22, fd), new THREE.MeshStandardMaterial({ color: 0x0d1520, roughness: 0.75, metalness: 0.25 }));
+      floor.position.copy(toThreePos(0, cy, -0.11)); floor.receiveShadow = true; worldGroup.add(floor);
+      const gh = new THREE.GridHelper(Math.max(fw, fd), Math.round(Math.max(fw, fd) / CELL), 0x233149, 0x16202f);
+      gh.position.copy(toThreePos(0, cy, 0.01)); worldGroup.add(gh);
+
+      // start areas (green) around depots
+      for (const [dc, dl] of sw.depots) {
+        if (!sc.startBox) break;
+        const zw = (sc.startBox[0] * 2 + 1) * CELL, zd = (sc.startBox[1] * 2 + 1) * CELL;
+        const z = new THREE.Mesh(new THREE.PlaneGeometry(zw, zd), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.09, side: THREE.DoubleSide }));
+        z.rotation.x = -Math.PI / 2; z.position.copy(toThreePos(world_x(dc, W), world_y(dl), 0.02)); worldGroup.add(z);
+      }
+
+      // ghost blueprint (translucent) + built blocks (instanced)
+      const n = sw.todo.length;
+      instGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(BW, BLOCK_HEIGHT, BW), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.13, depthWrite: false }), n);
+      instBuilt = new THREE.InstancedMesh(new THREE.BoxGeometry(BW, BLOCK_HEIGHT * 0.96, BW), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.1 }), n);
+      instGhost.frustumCulled = false; instBuilt.frustumCulled = false;
+      instBuilt.castShadow = true; instBuilt.receiveShadow = true; instBuilt.count = 0;
+      let gi = 0;
+      for (const [l, c, nn] of sw.todo) {
+        d.position.copy(toThreePos(world_x(c, W), world_y(nn), (l + 0.5) * BLOCK_HEIGHT)); d.scale.set(1, 1, 1); d.updateMatrix();
+        instGhost.setMatrixAt(gi, d.matrix); ghostIdx.set(k3(l, c, nn), gi++);
+      }
+      worldGroup.add(instGhost); worldGroup.add(instBuilt);
+
+      // static obstacles (concrete barriers / boulders)
+      const obs = [...sc.obst];
+      if (obs.length) {
+        const io = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL * 0.96, 1, CELL * 0.96), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.05 }), obs.length);
+        obs.forEach((k, i) => {
+          const [c, l] = parseKey(k); const h = 0.9 + ((c * 7 + l * 13) % 5) * 0.22;
+          d.position.copy(toThreePos(world_x(c, W), world_y(l), h / 2)); d.scale.set(1, h, 1); d.rotation.set(0, 0, 0); d.updateMatrix();
+          io.setMatrixAt(i, d.matrix); io.setColorAt(i, _d.c.setHex(0x3b4656 + ((c + l) % 3) * 0x080808));
+        });
+        io.castShadow = true; io.receiveShadow = true; io.frustumCulled = false; worldGroup.add(io);
+      }
+
+      // depots
+      for (const [dc, dl] of sw.depots) {
+        const dx = world_x(dc, W), dy = world_y(dl);
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 1.15), new THREE.MeshStandardMaterial({ color: 0x0f766e, emissive: 0x0d9488, emissiveIntensity: 0.35, roughness: 0.4, metalness: 0.6 }));
+        pad.position.copy(toThreePos(dx, dy, 0.04)); worldGroup.add(pad);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.76, 32), new THREE.MeshBasicMaterial({ color: 0x2dd4bf, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }));
+        ring.rotation.x = -Math.PI / 2; ring.position.copy(toThreePos(dx, dy, 0.065)); worldGroup.add(ring);
+        for (let i = 0; i < 3; i++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshStandardMaterial({ color: 0xe0ad61, roughness: 0.45, metalness: 0.2 }));
+          b.position.copy(toThreePos(dx + (i - 1) * 0.28, dy, 0.25)); b.castShadow = true; worldGroup.add(b);
+        }
+        const pl = new THREE.PointLight(0x2dd4bf, 0.8, 7); pl.position.copy(toThreePos(dx, dy, 1.8)); worldGroup.add(pl);
+      }
+
+      // stigmergy markers: one instanced tile per ground cell
+      instMark = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, toneMapped: false }), W * nl);
+      instMark.setColorAt(0, _d.c.setRGB(0, 0, 1));
+      instMark.frustumCulled = false; worldGroup.add(instMark);
+      updateMarkerTilesVisual(new Map());
+
+      // light / shadow frustum around the construction site
+      const tx = world_x(sc.site[0], W), ty = world_y(sc.site[1]), ext = Math.max(18, sc.camDist * 0.75);
+      dirLight.position.copy(toThreePos(tx + ext * 0.6, ty + ext * 0.7, ext * 1.4)); dirLight.target.position.copy(toThreePos(tx, ty, 0));
+      dirLight.shadow.camera.left = -ext; dirLight.shadow.camera.right = ext; dirLight.shadow.camera.top = ext; dirLight.shadow.camera.bottom = -ext;
+      dirLight.shadow.camera.far = ext * 4; dirLight.shadow.camera.updateProjectionMatrix();
+
+      for (const robot of sw.robots) {
+        const rv = createThreeRobotVisual(robot, sw.width);
+        robotVisuals.push(rv); worldGroup.add(rv.group); worldGroup.add(rv.carriedBlock);
+      }
+    }
+
+    function createThreeRobotVisual(robot, width) {
+      const group = new THREE.Group();
+      const rgb = PALETTE[robot.robot_id % PALETTE.length];
+      const accentColor = new THREE.Color(rgb[0], rgb[1], rgb[2]);
+
+      // Main Lower Chassis
+      const chassisGeo = new THREE.BoxGeometry(0.72, 0.26, 0.52);
+      const chassisMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.45,
+        metalness: 0.7,
+      });
+      const chassisMesh = new THREE.Mesh(chassisGeo, chassisMat);
+      chassisMesh.castShadow = true;
+      chassisMesh.receiveShadow = true;
+      group.add(chassisMesh);
+
+      // 4 Industrial Wheels
+      const wheelGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 16);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.8 });
+      const wheelOffsets = [
+        [0.24, -0.06, 0.28],
+        [0.24, -0.06, -0.28],
+        [-0.24, -0.06, 0.28],
+        [-0.24, -0.06, -0.28],
+      ];
+      for (const [wx, wy, wz] of wheelOffsets) {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, wy, wz);
+        group.add(w);
+      }
+
+      // Color-Coded Top Armor Plate
+      const topGeo = new THREE.BoxGeometry(0.48, 0.09, 0.40);
+      const topMat = new THREE.MeshStandardMaterial({
+        color: accentColor,
+        emissive: accentColor,
+        emissiveIntensity: 0.28,
+        roughness: 0.3,
+        metalness: 0.4,
+      });
+      const topMesh = new THREE.Mesh(topGeo, topMat);
+      topMesh.position.set(0, 0.17, 0);
+      topMesh.castShadow = true;
+      group.add(topMesh);
+
+      // Glowing Sensor Visor (Front is +X in robot local frame)
+      const visorGeo = new THREE.BoxGeometry(0.14, 0.09, 0.36);
+      const visorMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.9,
+      });
+      const visorMesh = new THREE.Mesh(visorGeo, visorMat);
+      visorMesh.position.set(0.30, 0.03, 0);
+      group.add(visorMesh);
+
+      // Fault Beacon Cone (hidden unless robot fails)
+      const beaconGeo = new THREE.ConeGeometry(0.12, 0.28, 12);
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xe11d48,
+        emissiveIntensity: 1.2,
+      });
+      const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
+      beaconMesh.position.set(0, 0.36, 0);
+      beaconMesh.visible = false;
+      group.add(beaconMesh);
+
+      // Carried Block Mesh (interpolated independently during placement)
+      const carriedGeo = new THREE.BoxGeometry(0.40, 0.40, 0.40);
+      const carriedMat = new THREE.MeshStandardMaterial({
+        color: 0xe0ad61,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.15,
+        roughness: 0.4,
+        metalness: 0.2,
+      });
+      const carriedBlock = new THREE.Mesh(carriedGeo, carriedMat);
+      carriedBlock.castShadow = true;
+      carriedBlock.visible = false;
+
+      const x = world_x(robot.pos[0], width);
+      const y = world_y(robot.pos[1]);
+      group.position.copy(toThreePos(x, y, ROBOT_Z));
+
+      return {
+        group,
+        topMat,
+        visorMat,
+        beaconMesh,
+        carriedBlock,
+        markedFailed: false,
+      };
+    }
+
+    function updateThreeRobotVisual(robot, visual, width, rawAlpha, timeSec) {
+      const alpha = smoothstep(rawAlpha);
+
+      const [oldC, oldL] = robot.previous_pos;
+      const [newC, newL] = robot.pos;
+      const interpCol = oldC + (newC - oldC) * alpha;
+      const interpLane = oldL + (newL - oldL) * alpha;
+
+      const x = world_x(interpCol, width);
+      const y = world_y(interpLane);
+
+      const turnAlpha = smoothstep(Math.min(1.0, rawAlpha * 2.5));
+      const yaw = lerp_angle(robot.previous_yaw, robot.yaw, turnAlpha);
+
+      if (robot.failed && !visual.markedFailed) {
+        visual.topMat.color.setHex(0xe11d48);
+        visual.topMat.emissive.setHex(0xbe123c);
+        visual.topMat.emissiveIntensity = 0.85;
+        visual.visorMat.color.setHex(0xfda4af);
+        visual.visorMat.emissive.setHex(0xf43f5e);
+        visual.beaconMesh.visible = true;
+        visual.markedFailed = true;
+      }
+
+      if (visual.markedFailed) {
+        visual.beaconMesh.rotation.y = timeSec * 6.0;
+      }
+
+      visual.group.position.copy(toThreePos(x, y, ROBOT_Z));
+      // In Three.js (X, Z_up, Y_depth), yaw in (X, Y) plane corresponds to -yaw around Three.js Y axis
+      visual.group.rotation.y = -yaw;
+
+      // Smoothly lift block from robot's back onto the wall at Y = 0.0
+      if (robot.placing_target !== null && !robot.failed) {
+        const [targetLevel, targetCol, targetLane] = robot.placing_target;
+        const targetX = world_x(targetCol, width);
+        const targetZ = (targetLevel + 0.5) * BLOCK_HEIGHT;
+
+        const bx = x + (targetX - x) * alpha;
+        const by = y + (world_y(targetLane) - y) * alpha;
+        // Arc lift for dramatic visual polish
+        const arcBoost = Math.sin(alpha * Math.PI) * 0.28;
+        const bz = (ROBOT_Z + 0.44) + (targetZ - (ROBOT_Z + 0.44)) * alpha + arcBoost;
+
+        visual.carriedBlock.visible = true;
+        visual.carriedBlock.position.copy(toThreePos(bx, by, bz));
+        visual.carriedBlock.rotation.y = -yaw * (1.0 - alpha);
+      } else if (robot.carrying && !robot.failed) {
+        visual.carriedBlock.visible = true;
+        visual.carriedBlock.position.copy(toThreePos(x, y, ROBOT_Z + 0.44));
+        visual.carriedBlock.rotation.y = -yaw;
+      } else {
+        visual.carriedBlock.visible = false;
+      }
+    }
+
+    function updateMarkerTilesVisual(gridMap) {
+      if (!instMark || !swarm) return;
+      const sc = swarm.scn, W = swarm.width, d = dummy(); let i = 0;
+      let peak = 1.0; for (const v of gridMap.values()) if (v > peak) peak = v;   // colours are relative to the busiest cell now
+      const heat = t => { // 0 = blue (cold) -> cyan -> green -> yellow -> red (most visited)
+        const st = [[0.0, 0.10, 0.25, 1.0], [0.25, 0.0, 0.85, 0.95], [0.5, 0.15, 0.85, 0.15], [0.75, 1.0, 0.9, 0.0], [1.0, 1.0, 0.1, 0.0]];
+        for (let k = 1; k < st.length; k++) if (t <= st[k][0]) { const a = st[k - 1], b = st[k], u = (t - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u]; }
+        return [1.0, 0.1, 0.0];
+      };
+      for (let col = 0; col < W; col++) for (let lane = sc.lmin; lane <= sc.lmax; lane++) {
+        const val = markersVisible ? (gridMap.get(keyOf(col, lane)) || 0.0) : 0.0;
+        let level = 0;
+        if (val >= MARKER_MIN) level = Math.max(1, Math.min(MARKER_LEVELS, Math.round((val / MARKER_MAX) * MARKER_LEVELS)));
+        if (level === 0) { d.scale.set(0, 0, 0); d.position.set(0, -5, 0); }
+        else {
+          const h = 0.03 + (level / MARKER_LEVELS) * 0.16;
+          d.scale.set(CELL * 0.9, h, CELL * 0.9); d.position.copy(toThreePos(world_x(col, W), world_y(lane), h / 2 + 0.01));
+          const [r, g, b] = heat(Math.min(1, Math.sqrt(val / peak))); instMark.setColorAt(i, _d.c.setRGB(r, g, b));
+        }
+        d.updateMatrix(); instMark.setMatrixAt(i, d.matrix); i++;
+      }
+      instMark.instanceMatrix.needsUpdate = true;
+      if (instMark.instanceColor) instMark.instanceColor.needsUpdate = true;
+    }
+
+    function syncBuiltWallBlocks(sw) {
+      if (!instBuilt) return;
+      const d = dummy(); let changed = false;
+      for (const key of sw.built) {
+        if (drawn.has(key)) continue;
+        if (!sw.finished && sw.robots.some(r => !r.failed && r.placing_target && r.placing_target.join(",") === key)) continue;
+        const [l, c, n] = key.split(",").map(Number); const i = drawn.size;
+        d.position.copy(toThreePos(world_x(c, sw.width), world_y(n), (l + 0.5) * BLOCK_HEIGHT)); d.scale.set(1, 1, 1); d.rotation.set(0, 0, 0); d.updateMatrix();
+        instBuilt.setMatrixAt(i, d.matrix);
+        const tint = 0.86 + ((l * 31 + c * 17 + n * 7) % 7) * 0.03;
+        instBuilt.setColorAt(i, _d.c.setRGB(0.82 * tint, 0.66 * tint, 0.44 * tint));
+        d.scale.set(0, 0, 0); d.updateMatrix(); instGhost.setMatrixAt(ghostIdx.get(key), d.matrix);
+        drawn.add(key); changed = true;
+      }
+      if (changed) {
+        instBuilt.count = drawn.size; instBuilt.instanceMatrix.needsUpdate = true;
+        if (instBuilt.instanceColor) instBuilt.instanceColor.needsUpdate = true;
+        instGhost.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    function spawnFaultBurst(pos, width) {
+      const x = world_x(pos[0], width);
+      const y = world_y(pos[1]);
+      const ringGeo = new THREE.RingGeometry(0.15, 0.28, 24);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+      });
+      const mesh = new THREE.Mesh(ringGeo, ringMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.copy(toThreePos(x, y, ROBOT_Z + 0.25));
+      worldGroup.add(mesh);
+      faultParticles.push({ mesh, age: 0 });
+    }
+
+    /***************************************************************************
+     * HUD TELEMETRY, LOGGING & CONTROLS
+     ***************************************************************************/
+    function logTelemetry(msg, type = "info") {
+      const logEl = document.getElementById("telemetry-log");
+      if (!logEl) return;
+      const item = document.createElement("div");
+      const colorMap = {
+        info: "text-slate-300",
+        success: "text-emerald-400 font-semibold",
+        warn: "text-amber-300",
+        error: "text-rose-400 font-semibold",
+      };
+      const tickStr = swarm ? String(swarm.tick).padStart(4, "0") : "0000";
+      item.className = `${colorMap[type] || "text-slate-300"} leading-tight`;
+      item.innerHTML = `<span class="text-slate-500">[T${tickStr}]</span> ${msg}`;
+      logEl.prepend(item);
+      while (logEl.children.length > 40) {
+        logEl.removeChild(logEl.lastChild);
+      }
+    }
+
+    let toastTimeout = null;
+    function showToast(text, type = "info") {
+      const banner = document.getElementById("toast-banner");
+      const icon = document.getElementById("toast-icon");
+      const txt = document.getElementById("toast-text");
+      txt.textContent = text;
+
+      if (type === "error") {
+        icon.className = "fa-solid fa-triangle-exclamation text-rose-400";
+      } else if (type === "success") {
+        icon.className = "fa-solid fa-circle-check text-emerald-400";
+      } else if (type === "warn") {
+        icon.className = "fa-solid fa-bolt text-amber-400";
+      } else {
+        icon.className = "fa-solid fa-circle-info text-cyan-400";
+      }
+
+      banner.classList.remove("opacity-0", "-translate-y-2");
+      banner.classList.add("opacity-100", "translate-y-0");
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.remove("opacity-100", "translate-y-0");
+        banner.classList.add("opacity-0", "-translate-y-2");
+      }, 3000);
+    }
+
+    function updateHUD() {
+      if (!swarm) return;
+      const total = swarm.targetsSet.size;
+      const built = swarm.built.size;
+      const pct = total > 0 ? Math.round((built / total) * 100) : 0;
+
+      document.getElementById("kpi-tick").textContent = swarm.tick;
+      document.getElementById("kpi-speed-label").textContent = `${speedMultiplier}x`;
+      document.getElementById("kpi-built").textContent = built;
+      document.getElementById("kpi-total-blocks").textContent = total;
+      document.getElementById("kpi-progress-pct").textContent = `${pct}%`;
+      document.getElementById("kpi-progress-bar").style.width = `${pct}%`;
+
+      const activeCount = swarm.robots.filter(r => !r.failed).length;
+      const failedCount = swarm.robots.length - activeCount;
+      document.getElementById("kpi-active-robots").textContent = activeCount;
+      const failBadge = document.getElementById("kpi-failed-badge");
+      if (failedCount > 0) {
+        failBadge.classList.remove("hidden");
+        failBadge.textContent = `${failedCount} FAIL`;
+      } else {
+        failBadge.classList.add("hidden");
+      }
+
+      const grid = swarm.marker_grid();
+      let markedCells = 0;
+      for (const v of grid.values()) {
+        if (v >= MARKED_THRESHOLD) markedCells++;
+      }
+      document.getElementById("kpi-marked-cells").textContent = markedCells;
+
+      const steps = swarm.stats.carry_steps;
+      const followPct = steps > 0 ? Math.round((swarm.stats.marked_carry_steps / steps) * 100) : 0;
+      document.getElementById("kpi-trail-follow").textContent = `${followPct}%`;
+      document.getElementById("kpi-deposits").textContent = `(${swarm.stats.deposits} drops)`;
+
+      const badge = document.getElementById("sim-status-badge");
+      if (swarm.finished) {
+        badge.className = "px-2 py-0.5 text-[10px] font-mono-tech uppercase tracking-wider rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1";
+        badge.innerHTML = `<i class="fa-solid fa-trophy text-amber-400"></i> COMPLETE (${swarm.tick} TICKS)`;
+      } else if (paused) {
+        badge.className = "px-2 py-0.5 text-[10px] font-mono-tech uppercase tracking-wider rounded-full bg-slate-700 text-slate-300 border border-slate-500 flex items-center gap-1";
+        badge.innerHTML = `<i class="fa-solid fa-pause"></i> PAUSED`;
+      } else {
+        badge.className = "px-2 py-0.5 text-[10px] font-mono-tech uppercase tracking-wider rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1";
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE 60FPS`;
+      }
+    }
+
+    function startNewSwarmSimulation() {
+      swarm = new Swarm(
+        currentScenario(),
+        numRobotsConfig,
+        SEED,
+        true,
+        dualDepotConfig,
+        useMarkersConfig
+      );
+      tickElapsed = 0.0;
+      completionLogged = false;
+      buildThreeWorld(swarm);
+      resetCameraForSwarm(swarm);
+      updateHUD();
+
+      const depotMode = dualDepotConfig ? "Dual Depot" : "Single Depot";
+      const markerMode = useMarkersConfig ? "Stigmergy Markers ON" : "Markers OFF";
+      document.getElementById("active-config-subtitle").textContent =
+        `${currentBlueprintName} | ${numRobotsConfig} Robots | ${depotMode} | ${markerMode}`;
+
+      if (swarm.scn.pruned) logTelemetry(`${swarm.scn.pruned} blocks skipped (unbuildable/unreachable)`, "warn");
+      logTelemetry(`Initialized ${swarm.robots.length} robots on "${currentBlueprintName}" (${depotMode}, ${markerMode}).`, "info");
+    }
+
+    function handleKeyboardNavigation() {
+      if (!controls) return;
+      const rotSpeed = 0.025;
+      const zoomFactor = 0.985;
+
+      // Orbit yaw via Left/Right arrows
+      if (keysDown.has("ArrowLeft") || keysDown.has("ArrowRight")) {
+        const dir = keysDown.has("ArrowLeft") ? 1 : -1;
+        const offset = camera.position.clone().sub(controls.target);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), dir * rotSpeed);
+        camera.position.copy(controls.target).add(offset);
+      }
+      // Pitch via Up/Down arrows
+      if (keysDown.has("ArrowUp") || keysDown.has("ArrowDown")) {
+        const dir = keysDown.has("ArrowUp") ? 1 : -1;
+        const offset = camera.position.clone().sub(controls.target);
+        const rightAxis = new THREE.Vector3().crossVectors(offset, new THREE.Vector3(0, 1, 0)).normalize();
+        const nextOffset = offset.clone().applyAxisAngle(rightAxis, dir * rotSpeed);
+        if (nextOffset.y > 1.0 && nextOffset.y < 170.0) {
+          camera.position.copy(controls.target).add(nextOffset);
+        }
+      }
+      // Zoom In / Out via +/- or W/S
+      if (keysDown.has("=") || keysDown.has("+") || keysDown.has("w") || keysDown.has("W")) {
+        const offset = camera.position.clone().sub(controls.target);
+        if (offset.length() > 4.5) {
+          offset.multiplyScalar(zoomFactor);
+          camera.position.copy(controls.target).add(offset);
+        }
+      }
+      if (keysDown.has("-") || keysDown.has("_") || keysDown.has("s") || keysDown.has("S")) {
+        const offset = camera.position.clone().sub(controls.target);
+        if (offset.length() < 220.0) {
+          offset.multiplyScalar(1 / zoomFactor);
+          camera.position.copy(controls.target).add(offset);
+        }
+      }
+      controls.update();
+    }
+
+    // Main 60 FPS Render & Logic Loop
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000.0);
+      lastFrameTime = now;
+      const timeSec = now / 1000.0;
+
+      handleKeyboardNavigation();
+
+      if (swarm && !paused) {
+        const currentTickDuration = BASE_TICK_SECONDS / speedMultiplier;
+        tickElapsed += dt;
+
+        // Advance discrete simulation ticks if elapsed time exceeds tick duration
+        while (!swarm.finished && tickElapsed >= currentTickDuration) {
+          tickElapsed -= currentTickDuration;
+          syncBuiltWallBlocks(swarm);
+          swarm.logic_tick();
+          syncBuiltWallBlocks(swarm);
+          updateMarkerTilesVisual(swarm.marker_grid());
+          updateHUD();
+
+          if (swarm.finished && !completionLogged) {
+            completionLogged = true;
+            syncBuiltWallBlocks(swarm);
+            logTelemetry(`Wall construction complete in ${swarm.tick} ticks!`, "success");
+            showToast(`Construction Complete in ${swarm.tick} Ticks!`, "success");
+          }
+        }
+
+        const rawAlpha = swarm.finished
+          ? 1.0
+          : Math.min(1.0, Math.max(0.0, tickElapsed / currentTickDuration));
+
+        for (let i = 0; i < swarm.robots.length; i++) {
+          updateThreeRobotVisual(swarm.robots[i], robotVisuals[i], swarm.width, rawAlpha, timeSec);
+        }
+      } else if (swarm) {
+        for (let i = 0; i < swarm.robots.length; i++) {
+          updateThreeRobotVisual(swarm.robots[i], robotVisuals[i], swarm.width, 1.0, timeSec);
+        }
+      }
+
+      // Animate fault burst rings
+      for (let i = faultParticles.length - 1; i >= 0; i--) {
+        const fp = faultParticles[i];
+        fp.age += dt;
+        const s = 1.0 + fp.age * 7.5;
+        fp.mesh.scale.set(s, s, 1);
+        fp.mesh.material.opacity = Math.max(0, 1.0 - fp.age * 1.4);
+        if (fp.age >= 0.7) {
+          worldGroup.remove(fp.mesh);
+          faultParticles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /***************************************************************************
+     * 2D BLUEPRINT DESIGNER MODAL LOGIC
+     ***************************************************************************/
+    let isPaintingBp = false;
+    let paintModeChar = "#";
+
+    function renderBlueprintEditorGrid() {
+      const gridEl = document.getElementById("blueprint-grid");
+      gridEl.innerHTML = "";
+      let count = 0;
+      const rows = editorGridState.length;
+      const cols = editorGridState[0].length;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const isBlock = editorGridState[r][c] === "#";
+          if (isBlock) count++;
+
+          const cell = document.createElement("div");
+          cell.className = `bp-cell aspect-square rounded border cursor-pointer flex items-center justify-center text-[10px] font-mono-tech ${
+            isBlock
+              ? "bg-[#d99b52] border-amber-200 text-slate-950 font-bold shadow-inner"
+              : "bg-slate-900/90 border-slate-700/80 hover:bg-slate-800 text-slate-600"
+          }`;
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.textContent = isBlock ? "#" : "";
+
+          cell.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            isPaintingBp = true;
+            use3D = null; paintModeChar = editorGridState[r][c] === "#" ? "." : "#";
+            editorGridState[r][c] = paintModeChar;
+            renderBlueprintEditorGrid();
+            checkEditorBlueprintValidity();
+          });
+
+          cell.addEventListener("mouseenter", () => {
+            if (isPaintingBp) {
+              editorGridState[r][c] = paintModeChar;
+              renderBlueprintEditorGrid();
+              checkEditorBlueprintValidity();
+            }
+          });
+
+          gridEl.appendChild(cell);
+        }
+      }
+      document.getElementById("bp-block-count").textContent = `${count} Blocks`;
+    }
+
+    window.addEventListener("mouseup", () => {
+      isPaintingBp = false;
+    });
+
+    function checkEditorBlueprintValidity() {
+      const statusEl = document.getElementById("bp-status-msg");
+      const strGrid = editorGridState.map(r => r.join(""));
+      try {
+        validate_blueprint(strGrid);
+        statusEl.className = "text-xs font-mono-tech text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-3.5 py-2 flex items-center gap-2";
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>Blueprint valid! All blocks are structurally supported from ground level.</span>`;
+        return true;
+      } catch (err) {
+        statusEl.className = "text-xs font-mono-tech text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-lg px-3.5 py-2 flex items-center gap-2";
+        statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>Validation Error: ${err.message}</span>`;
+        return false;
+      }
+    }
+
+    /***************************************************************************
+     * PS4 HEADLESS BENCHMARK SUITE (EXACT PORT OF generate_ps4_charts)
+     ***************************************************************************/
+    let chartBuildTime = null;
+    let chartEfficiency = null;
+    let chartFault = null;
+    let benchmarkRunning = false;
+
+    const EXP_BP = {
+      archway: ["................","....########....","....###..###....","....###..###....","....###..###....","....###..###...."],
+      window: ["................","....########....","....########....","....###..###....","....###..###....","....########...."],
+      solid: ["................","....########....","....########....","....########....","....########....","....########...."],
+      pyramid: ["................",".......##.......","......####......",".....######.....","....########....","...##########..."],
+    };
+    const EXP_COND = { baseline_single_depot: [false, false], dual_depot_no_markers: [true, false], dual_depot_markers: [true, true] };
+    const COND_LABEL = { baseline_single_depot: "Single depot, no markers", dual_depot_no_markers: "Two depots, no markers", dual_depot_markers: "Two depots + markers" };
+    const COND_COLOR = { baseline_single_depot: "#2a78d6", dual_depot_no_markers: "#eb6834", dual_depot_markers: "#1baf7a" };
+    let expRaw = [], expSum = [], expCfg = {};
+    const csvOf = rows => rows.length ? [Object.keys(rows[0]).join(","), ...rows.map(r => Object.values(r).join(","))].join("\n") : "";
+    function dlText(name, text) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text])); a.download = name; a.click(); }
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const sem = a => a.length > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - mean(a)) ** 2, 0) / (a.length - 1)) / Math.sqrt(a.length) : 0;
+
+    function runOne(bp, cond, n, rate, seed, failTick, cap) {
+      const [dual, mk] = EXP_COND[cond];
+      const sw = new Swarm(wallScenario(EXP_BP[bp]), n, seed, false, dual, mk);
+      const nf = Math.round(rate * n); let applied = 0, coll = 0;
+      while (!sw.finished && sw.tick < cap) {
+        if (sw.tick === failTick && nf > 0) for (let i = 0; i < nf; i++) if (sw.inject_failure()) applied++;
+        sw.logic_tick();
+        if (new Set(sw.robots.map(r => r.pos.join())).size !== sw.robots.length) coll++;
+      }
+      const exact = sw.finished && sw.built.size === sw.targetsSet.size && [...sw.targetsSet].every(k => sw.built.has(k));
+      return { blueprint: bp, condition: cond, robots: n, fail_rate: rate, seed, ticks: sw.tick, finished: +sw.finished, exact_match: +exact,
+        blocks_target: sw.targetsSet.size, blocks_built: sw.built.size, failures_requested: nf, failures_applied: applied,
+        carry_steps: sw.stats.carry_steps, marked_carry_steps: sw.stats.marked_carry_steps, deposits: sw.stats.deposits, collision_ticks: coll };
+    }
+
+    async function runPS4BenchmarkSuite() {
+      if (benchmarkRunning) return;
+      benchmarkRunning = true;
+      const bar = document.getElementById("bench-progress-bar"), pct = document.getElementById("bench-progress-pct"), txt = document.getElementById("bench-progress-text");
+      const nSeeds = Math.max(1, Math.min(20, parseInt(document.getElementById("exp-seeds").value, 10) || 3));
+      const robotsL = document.getElementById("exp-r50").checked ? [10, 20, 30, 50] : [10, 20, 30];
+      const rates = [0, 0.1, 0.3], seeds = Array.from({ length: nSeeds }, (_, i) => 1000 + i), FT = 15, CAP = 3000;
+      const jobs = [];
+      for (const bp in EXP_BP) for (const c in EXP_COND) for (const n of robotsL) for (const r of rates) for (const sd of seeds) jobs.push([bp, c, n, r, sd]);
+      expRaw = []; let last = performance.now();
+      for (let i = 0; i < jobs.length; i++) {
+        expRaw.push(runOne(...jobs[i], FT, CAP));
+        if (performance.now() - last > 30) {
+          const p = Math.round(((i + 1) / jobs.length) * 100); bar.style.width = p + "%"; pct.textContent = p + "%";
+          txt.textContent = `Run ${i + 1}/${jobs.length}: ${jobs[i][0]} | ${jobs[i][1]} | N=${jobs[i][2]} | fail ${jobs[i][3] * 100}%`;
+          await new Promise(r => setTimeout(r, 0)); last = performance.now();
+        }
+      }
+      // summary: one row per (blueprint, condition, robots, rate); means use FINISHED runs only
+      const groups = new Map();
+      for (const r of expRaw) { const k = [r.blueprint, r.condition, r.robots, r.fail_rate].join("|"); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      expSum = [];
+      for (const [k, rs] of groups) {
+        const [bp, cond, n, rate] = k.split("|"); const t = rs.filter(r => r.finished).map(r => r.ticks);
+        expSum.push({ blueprint: bp, condition: cond, robots: +n, fail_rate: +rate, runs: rs.length, finished_runs: t.length, unfinished_runs: rs.length - t.length,
+          mean_ticks: t.length ? mean(t).toFixed(3) : "", sem_ticks: t.length ? sem(t).toFixed(3) : "" });
+      }
+      for (const r of expSum) { const b = expSum.find(x => x.blueprint === r.blueprint && x.condition === r.condition && x.robots === r.robots && x.fail_rate === 0);
+        r.slowdown_vs_0pct = b && b.mean_ticks !== "" && r.mean_ticks !== "" ? (r.mean_ticks / b.mean_ticks).toFixed(3) : ""; }
+      expCfg = { settings: { seeds: nSeeds, base_seed: 1000, robots: robotsL, fail_rates: rates, fail_tick: FT, max_ticks: CAP }, blueprints: EXP_BP, conditions: EXP_COND,
+        notes: ["Same seeds in every condition (paired).", "Failures: round(rate*robots) robots frozen at once at fail_tick.", "Means use finished runs only.", "Robots have global knowledge; not a sensing-radius model."] };
+
+      const pool = (cond, n, rate) => { const t = expRaw.filter(r => r.condition === cond && r.robots === n && r.fail_rate === rate && r.finished).map(r => r.ticks); return t.length ? +mean(t).toFixed(1) : null; };
+      const unf = (cond, rate) => { const a = expRaw.filter(r => r.condition === cond && r.fail_rate === rate); return a.length ? +(100 * a.filter(r => !r.finished).length / a.length).toFixed(1) : 0; };
+      renderBenchmarkCharts(robotsL, rates, pool, unf);
+      const bad = expRaw.filter(r => r.finished && !r.exact_match).length, coll = expRaw.filter(r => r.collision_ticks > 0).length, unfin = expRaw.filter(r => !r.finished).length;
+      document.getElementById("exp-sanity").textContent = `Sanity: ${expRaw.length} runs | unfinished: ${unfin} | finished but NOT matching blueprint: ${bad} | runs where two robots shared a cell: ${coll}`;
+      document.getElementById("bench-summary-stat").textContent = "Means exclude unfinished runs, so high-failure numbers can look better than reality: check chart 3.";
+      txt.textContent = "Done."; bar.style.width = "100%"; pct.textContent = "100%";
+      benchmarkRunning = false;
+      if (swarm) setWorld(swarm.scn);
+    }
+
+    function renderBenchmarkCharts(robotsL, rates, pool, unf) {
+      const opt = { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 10 } } } },
+        scales: { x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } }, y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } } } };
+      const mk = (id, cur, cfg) => { if (cur) cur.destroy(); return new Chart(document.getElementById(id).getContext("2d"), cfg); };
+      chartBuildTime = mk("chart-build-time", chartBuildTime, { type: "line", options: opt, data: { labels: robotsL.map(n => n + " robots"),
+        datasets: Object.keys(EXP_COND).map(c => ({ label: COND_LABEL[c], data: robotsL.map(n => pool(c, n, 0)), borderColor: COND_COLOR[c], backgroundColor: COND_COLOR[c], tension: 0.2 })) } });
+      const shades = ["#a9c8f0", "#6ea3e6", "#2a78d6", "#154a8f"];
+      chartEfficiency = mk("chart-efficiency", chartEfficiency, { type: "line", options: opt, data: { labels: rates.map(r => r * 100 + "%"),
+        datasets: robotsL.map((n, i) => ({ label: n + " robots", data: rates.map(r => pool("dual_depot_markers", n, r)), borderColor: shades[i], backgroundColor: shades[i], tension: 0.2 })) } });
+      chartFault = mk("chart-fault", chartFault, { type: "bar", options: opt, data: { labels: rates.map(r => r * 100 + "% failed"),
+        datasets: Object.keys(EXP_COND).map(c => ({ label: COND_LABEL[c], data: rates.map(r => unf(c, r)), backgroundColor: COND_COLOR[c] })) } });
+    }
+
+    /***************************************************************************
+     * EVENT LISTENERS & INITIALIZATION
+     ***************************************************************************/
+    function bindUIEvents() {
+      // Play / Pause
+      const btnPlayPause = document.getElementById("btn-play-pause");
+      btnPlayPause.addEventListener("click", togglePause);
+
+      // Step 1 Tick
+      document.getElementById("btn-step").addEventListener("click", () => {
+        if (!swarm || swarm.finished) return;
+        paused = true;
+        syncPlayPauseButton();
+        syncBuiltWallBlocks(swarm);
+        swarm.logic_tick();
+        syncBuiltWallBlocks(swarm);
+        updateMarkerTilesVisual(swarm.marker_grid());
+        updateHUD();
+        showToast(`Stepped to Tick ${swarm.tick}`, "info");
+      });
+
+      // Restart Simulation
+      document.getElementById("btn-restart").addEventListener("click", () => {
+        startNewSwarmSimulation();
+        showToast("Simulation Restarted", "info");
+      });
+
+      // Speed Multiplier Buttons
+      document.querySelectorAll(".speed-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          setSimSpeed(parseFloat(btn.dataset.speed));
+        });
+      });
+
+      // Inject Failure [F]
+      document.getElementById("btn-inject-fault").addEventListener("click", triggerRobotFault);
+
+      // Toggle Heatmap [M]
+      document.getElementById("btn-toggle-markers").addEventListener("click", toggleMarkerHeatmap);
+
+      // Reset Camera [R]
+      document.getElementById("btn-reset-cam").addEventListener("click", () => {
+        if (swarm) resetCameraForSwarm(swarm);
+        showToast("Camera View Reset [R]", "info");
+      });
+
+      // Clear Telemetry Log
+      document.getElementById("btn-clear-log").addEventListener("click", () => {
+        document.getElementById("telemetry-log").innerHTML = "";
+      });
+
+      // Open / Close Blueprint Designer Modal
+      const modalBp = document.getElementById("modal-blueprint");
+      document.getElementById("btn-open-editor").addEventListener("click", () => {
+        editorGridState = activeBlueprint.map(r => r.split(""));
+        document.getElementById("editor-robot-slider").value = numRobotsConfig;
+        document.getElementById("editor-robot-val").textContent = numRobotsConfig;
+        document.getElementById("chk-dual-depot").checked = dualDepotConfig;
+        document.getElementById("chk-use-markers").checked = useMarkersConfig;
+        renderBlueprintEditorGrid();
+        checkEditorBlueprintValidity();
+        modalBp.classList.remove("hidden");
+        modalBp.classList.add("flex");
+      });
+      document.getElementById("btn-close-editor").addEventListener("click", () => {
+        modalBp.classList.add("hidden");
+        modalBp.classList.remove("flex");
+      });
+
+      // Blueprint Presets
+      document.querySelectorAll(".preset-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const name = btn.dataset.preset;
+          currentBlueprintName = name;
+          if (SCEN3D[name]) { use3D = name; showToast(name + " selected - press APPLY & LAUNCH", "info"); return; }
+          use3D = null;
+          editorGridState = PRESET_BLUEPRINTS[name].map(r => r.split(""));
+          renderBlueprintEditorGrid();
+          checkEditorBlueprintValidity();
+        });
+      });
+
+      // Clear Blueprint
+      document.getElementById("btn-bp-clear").addEventListener("click", () => {
+        editorGridState = editorGridState.map(r => r.map(() => "."));
+        renderBlueprintEditorGrid();
+        checkEditorBlueprintValidity();
+      });
+
+      // Save Blueprint JSON
+      document.getElementById("btn-bp-save").addEventListener("click", () => {
+        const payload = { grid: editorGridState.map(r => r.join("")) };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "wall_blueprint.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("Saved wall_blueprint.json", "success");
+      });
+
+      // Load Blueprint JSON
+      document.getElementById("input-bp-load").addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (!data.grid || !Array.isArray(data.grid)) throw new Error("Missing 'grid' array in JSON.");
+            validate_blueprint(data.grid);
+            editorGridState = data.grid.map(r => r.split(""));
+            currentBlueprintName = file.name.replace(".json", "");
+            renderBlueprintEditorGrid();
+            checkEditorBlueprintValidity();
+            showToast(`Loaded ${file.name}`, "success");
+          } catch (err) {
+            showToast(`Load Error: ${err.message}`, "error");
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Robot Slider in Editor
+      const slider = document.getElementById("editor-robot-slider");
+      slider.addEventListener("input", () => {
+        document.getElementById("editor-robot-val").textContent = slider.value;
+      });
+
+      // Launch from Editor
+      document.getElementById("btn-editor-launch").addEventListener("click", () => {
+        if (!checkEditorBlueprintValidity()) {
+          showToast("Fix floating or empty blocks before launching!", "error");
+          return;
+        }
+        activeBlueprint = editorGridState.map(r => r.join(""));
+        numRobotsConfig = parseInt(slider.value, 10);
+        dualDepotConfig = document.getElementById("chk-dual-depot").checked;
+        useMarkersConfig = document.getElementById("chk-use-markers").checked;
+
+        modalBp.classList.add("hidden");
+        modalBp.classList.remove("flex");
+        paused = false;
+        syncPlayPauseButton();
+        startNewSwarmSimulation();
+        showToast("Launched 60 FPS 3D Swarm Simulation!", "success");
+      });
+
+      // Open Benchmarks from Editor
+      document.getElementById("btn-editor-run-bench").addEventListener("click", () => {
+        if (!checkEditorBlueprintValidity()) {
+          showToast("Fix blueprint validation errors first!", "error");
+          return;
+        }
+        activeBlueprint = editorGridState.map(r => r.join(""));
+        modalBp.classList.add("hidden");
+        modalBp.classList.remove("flex");
+        openBenchmarksModal();
+      });
+
+      // Open / Close Benchmarks Modal
+      const modalBench = document.getElementById("modal-benchmarks");
+      document.getElementById("btn-open-benchmarks").addEventListener("click", openBenchmarksModal);
+      document.getElementById("btn-close-benchmarks").addEventListener("click", () => {
+        modalBench.classList.add("hidden");
+        modalBench.classList.remove("flex");
+      });
+      document.getElementById("exp-dl-raw").addEventListener("click", () => dlText("results_raw.csv", csvOf(expRaw)));
+      document.getElementById("exp-dl-sum").addEventListener("click", () => dlText("results_summary.csv", csvOf(expSum)));
+      document.getElementById("exp-dl-cfg").addEventListener("click", () => dlText("config.json", JSON.stringify(expCfg, null, 2)));
+      document.getElementById("btn-rerun-benchmarks").addEventListener("click", () => {
+        runPS4BenchmarkSuite(activeBlueprint);
+      });
+
+      // Keyboard Shortcuts (matching main.py)
+      window.addEventListener("keydown", (e) => {
+        // Ignore shortcuts if modals are open
+        const bpOpen = !document.getElementById("modal-blueprint").classList.contains("hidden");
+        const benchOpen = !document.getElementById("modal-benchmarks").classList.contains("hidden");
+        if (bpOpen || benchOpen) return;
+
+        keysDown.add(e.key);
+
+        if (e.code === "Space") {
+          e.preventDefault();
+          togglePause();
+        } else if (e.key === "f" || e.key === "F") {
+          triggerRobotFault();
+        } else if (e.key === "m" || e.key === "M") {
+          toggleMarkerHeatmap();
+        } else if (e.key === "r" || e.key === "R") {
+          if (swarm) resetCameraForSwarm(swarm);
+          showToast("Camera View Reset [R]", "info");
+        } else if (e.key === "1") {
+          setSimSpeed(1);
+        } else if (e.key === "2") {
+          setSimSpeed(2);
+        } else if (e.key === "3") {
+          setSimSpeed(4);
+        } else if (e.key === "4") {
+          setSimSpeed(8);
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keysDown.delete(e.key);
+      });
+    }
+
+    function openBenchmarksModal() {
+      const modalBench = document.getElementById("modal-benchmarks");
+      modalBench.classList.remove("hidden");
+      modalBench.classList.add("flex");
+    }
+
+    function togglePause() {
+      paused = !paused;
+      syncPlayPauseButton();
+      updateHUD();
+      showToast(paused ? "Simulation Paused [SPACE]" : "Simulation Resumed [SPACE]", "info");
+    }
+
+    function syncPlayPauseButton() {
+      const icon = document.getElementById("icon-play-pause");
+      const label = document.getElementById("label-play-pause");
+      if (paused) {
+        icon.className = "fa-solid fa-play";
+        label.textContent = "RESUME";
+      } else {
+        icon.className = "fa-solid fa-pause";
+        label.textContent = "PAUSE";
+      }
+    }
+
+    function setSimSpeed(mult) {
+      speedMultiplier = mult;
+      document.querySelectorAll(".speed-btn").forEach(btn => {
+        if (parseFloat(btn.dataset.speed) === mult) {
+          btn.className = "speed-btn px-2.5 py-1 rounded-lg text-xs font-mono-tech font-bold bg-cyan-500 text-slate-950 transition";
+        } else {
+          btn.className = "speed-btn px-2.5 py-1 rounded-lg text-xs font-mono-tech font-bold text-slate-400 hover:text-white transition";
+        }
+      });
+      updateHUD();
+      showToast(`Simulation Speed: ${mult}x`, "info");
+    }
+
+    function triggerRobotFault() {
+      if (!swarm) return;
+      const victim = swarm.inject_failure();
+      if (victim) {
+        spawnFaultBurst(victim.pos, swarm.width);
+        updateHUD();
+        logTelemetry(`FAULT INJECTED: Robot #${victim.robot_id} failed at (${victim.pos[0]}, ${victim.pos[1]})`, "error");
+        showToast(`[FAULT] Robot #${victim.robot_id} failed at (${victim.pos[0]}, ${victim.pos[1]})`, "warn");
+      } else {
+        showToast("At least 1 active robot is preserved!", "error");
+      }
+    }
+
+    function toggleMarkerHeatmap() {
+      markersVisible = !markersVisible;
+      const lbl = document.getElementById("label-toggle-markers");
+      lbl.textContent = `HEATMAP: ${markersVisible ? "ON" : "OFF"} [M]`;
+      if (swarm) {
+        // Force refresh of tile levels
+        for (const k of markerTileLevels.keys()) markerTileLevels.set(k, -1);
+        updateMarkerTilesVisual(swarm.marker_grid());
+      }
+      showToast(`Stigmergy Heatmap Tiles ${markersVisible ? "Enabled" : "Hidden"}`, "info");
+    }
+
+    // Boot Application on Window Load
+    window.onload = function () {
+      initThreeJS();
+      bindUIEvents();
+      startNewSwarmSimulation();
+      lastFrameTime = performance.now();
+      animateLoop(lastFrameTime);
+    };
+  </script>
+</body>
+</html>
