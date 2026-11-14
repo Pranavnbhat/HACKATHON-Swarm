@@ -96,7 +96,7 @@ PICKUP_RADIUS = 1            # Manhattan distance from a depot within which a ro
 
 # ##############################################################################
 #
-#   PART A: FRONTEND (YOUR PART TO STUDY — PYGAME 2D UI & PYBULLET 3D ENGINE)
+#   PART A:
 #
 # ##############################################################################
 
