@@ -1,0 +1,130 @@
+{
+  "settings": {
+    "seeds": 20,
+    "base_seed": 1000,
+    "robots": [
+      10,
+      20,
+      30,
+      50
+    ],
+    "fail_rates": [
+      0.0,
+      0.1,
+      0.3
+    ],
+    "fail_tick": 15,
+    "max_ticks": 3000,
+    "stall_limit": 0,
+    "failure_condition": "dual_depot_markers"
+  },
+  "seeds_used": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010,
+    1011,
+    1012,
+    1013,
+    1014,
+    1015,
+    1016,
+    1017,
+    1018,
+    1019
+  ],
+  "blueprints": {
+    "archway": [
+      "................",
+      "....########....",
+      "....###..###....",
+      "....###..###....",
+      "....###..###....",
+      "....###..###...."
+    ],
+    "window": [
+      "................",
+      "....########....",
+      "....########....",
+      "....###..###....",
+      "....###..###....",
+      "....########...."
+    ],
+    "solid": [
+      "................",
+      "....########....",
+      "....########....",
+      "....########....",
+      "....########....",
+      "....########...."
+    ],
+    "pyramid": [
+      "................",
+      ".......##.......",
+      "......####......",
+      ".....######.....",
+      "....########....",
+      "...##########..."
+    ]
+  },
+  "conditions": {
+    "baseline_single_depot": {
+      "dual_depot": false,
+      "use_markers": false
+    },
+    "dual_depot_no_markers": {
+      "dual_depot": true,
+      "use_markers": false
+    },
+    "dual_depot_markers": {
+      "dual_depot": true,
+      "use_markers": true
+    }
+  },
+  "backend_file": "swarm_v6.py",
+  "backend_sha256": "c7398cea71e231a27dee9dccbebd1066ef8e242908798ac2eef64891de5d86a7",
+  "backend_constants": {
+    "WALL_LANE_Y": 0,
+    "BUILD_LANES": [
+      -1,
+      1
+    ],
+    "GROUND_LANES": [
+      -2,
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "DEPOT": [
+      0,
+      4
+    ],
+    "PICKUP_RADIUS": 1,
+    "EVAPORATION": 0.96,
+    "MARKER_MIN": 0.05,
+    "MARKER_MAX": 5.0,
+    "DEPOSIT_Q": 18.0,
+    "MARKER_PULL": 0.25,
+    "MARKED_THRESHOLD": 0.5
+  },
+  "python": "3.13.18",
+  "command": "experiments.py",
+  "rerun_with": "python experiments.py --seeds 20 --base-seed 1000 --max-ticks 3000 --fail-tick 15 --stall-limit 0",
+  "notes": [
+    "Same seeds are used in every condition (paired comparison).",
+    "Failures: round(rate*robots) robots frozen at once at fail_tick.",
+    "Means use FINISHED runs only; unfinished runs are counted separately.",
+    "Robots have global knowledge (see swarm_v6.py); not a sensing-radius model."
+  ]
+}
