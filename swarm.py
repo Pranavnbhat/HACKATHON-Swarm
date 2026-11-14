@@ -3,15 +3,16 @@
 SWARM CONSTRUCTION — PYGAME 2D EDITOR + 60 FPS PYBULLET 3D + PROTOTYPE 2 BACKEND
 ================================================================================
 
-ARCHITECTURE OVERVIEW (FOR YOUR PRESENTATION / VIVA):
-  - PART A (YOUR FRONTEND):
-      * SECTION 1: Pygame 2D Blueprint Editor & Launcher UI
-      * SECTION 2: PyBullet 3D Renderer, Camera Controller & 60 FPS Interpolator
-  - PART B (TEAMMATE'S BACKEND — PROTOTYPE 2):
-      * SECTION 3: Exact functions from `prototype2.py` (`neighbours`,
-        `dist_from_depot`, `can_build`, `bfs_path`, `plan_trip`, `wiggle`,
-        `robot_step`) adapted to place blocks on the vertical wall plane, with
-        an optional toggle for PS4 Ant Colony Optimization (ACO) pheromones.
+WALL-ROBOT COLLISION SYSTEM (HOW IT WORKS):
+  1. The vertical wall sits along `lane = 0` (Y = 0.0 in 3D space).
+  2. Just like `prototype2.py` where `blocked = built | others`, any wall column
+     that has a block placed at ground level (`level == 0`) becomes a solid
+     obstacle at `(col, 0)`.
+  3. Robots cannot walk through built wall columns (`lane = 0`) or through the
+     material depot pallets! They must pathfind around the sides of the wall or
+     walk through unbuilt doorway/archway gaps on the ground floor.
+  4. Robots can stand on either side of the wall (`lane = -1` in front, or
+     `lane = +1` behind) to lift and place blocks without ever clipping into the wall.
 
 INSTALL & RUN:
     py -3.11 -m pip install pybullet pygame matplotlib
@@ -43,7 +44,15 @@ except ImportError as exc:
 # ==============================================================================
 
 PRESET_BLUEPRINTS = {
-    "Archway Wall": [
+    "Archway Wall (Doorway)": [
+        "................",
+        "....########....",
+        "....###..###....",
+        "....###..###....",
+        "....###..###....",
+        "....###..###....",
+    ],
+    "Window Wall": [
         "................",
         "....########....",
         "....###..###....",
@@ -69,8 +78,8 @@ PRESET_BLUEPRINTS = {
     ],
 }
 
-DEFAULT_ROBOTS = 12          # PS4 requires 10–50 agents (adjustable via slider)
-SEED = 42                    # Fixed seed for reproducible runs (same as prototype2.py)
+DEFAULT_ROBOTS = 12          # PS4 requires 10–50 agents
+SEED = 42                    # Fixed seed for reproducible runs
 
 # Frontend Timing Constants
 BASE_TICK_SECONDS = 0.22     # Seconds per discrete grid step at 1x speed
@@ -82,11 +91,12 @@ BLOCK_HEIGHT = 0.80          # Vertical height (Z-axis) of 1 wall block
 BLOCK_WIDTH = 1.14           # Horizontal width (X-axis) of 1 wall block
 ROBOT_Z = 0.36               # Base height of robot body above the ground
 
-# Grid Layout Constants (Matching Prototype 2 + Vertical Wall)
-DEPOT = (0, 4)               # (col, lane) material depot location
+# Grid Layout Constants
+WALL_LANE_Y = 0              # The vertical wall is built along lane = 0 (Y = 0.0)
+BUILD_LANES = (-1, 1)        # Robots can stand in front (lane -1) or behind (lane +1) the wall
+GROUND_LANES = range(-2, 6)  # Walkable floor lanes: -2, -1 (front), 0 (wall), 1..5 (back)
+DEPOT = (0, 4)               # Default single depot for Strict Prototype 2 mode
 PICKUP_RADIUS = 1            # Distance from depot where robots can pick up blocks
-BUILD_LANE_Y = -1            # Y-lane directly in front of the vertical wall (Y = 0)
-GROUND_LANES = range(-1, 6)  # Walkable floor lanes: -1 (front) to 5 (back)
 
 
 # ##############################################################################
@@ -97,33 +107,21 @@ GROUND_LANES = range(-1, 6)  # Walkable floor lanes: -1 (front) to 5 (back)
 
 # ==============================================================================
 # SECTION 1 (FRONTEND): PYGAME 2D BLUEPRINT EDITOR & LAUNCHER
-#
-# HOW PYGAME WORKS:
-# 1. `pygame.display.set_mode((width, height))` creates the 2D window surface.
-# 2. Inside the `while running:` loop (running 60 times/sec):
-#    - `pygame.event.get()` reads mouse clicks (`MOUSEBUTTONDOWN`), mouse drags
-#      (`MOUSEMOTION`), and window close (`QUIT`).
-#    - `pygame.Rect(x, y, w, h)` defines rectangular hitboxes for every button,
-#      grid cell, and slider. Calling `rect.collidepoint(mx, my)` checks if the
-#      user's mouse `(mx, my)` is inside that button!
-#    - `pygame.draw.rect()` and `screen.blit()` draw the UI shapes and text,
-#      and `pygame.display.flip()` refreshes the monitor.
 # ==============================================================================
 
 class BlueprintEditor:
     """
     60 FPS Pygame 2D Frontend Editor.
-    Allows drawing blueprints, selecting presets, adjusting robot count (3–50),
-    toggling strict Prototype 2 mode vs. ACO mode, and launching PyBullet 3D.
+    Lets you draw a wall blueprint, pick presets, adjust robot count (3–50),
+    toggle ACO mode vs. Strict Prototype 2 mode, and launch the 3D simulation.
     """
 
     def __init__(self):
-        initial = PRESET_BLUEPRINTS["Archway Wall"]
+        initial = PRESET_BLUEPRINTS["Archway Wall (Doorway)"]
         self.blueprint = [list(row) for row in initial]
         self.rows = len(self.blueprint)
         self.cols = len(self.blueprint[0])
 
-        # Pixel sizing for the 2D grid
         self.cell_px = 38
         self.grid_x = 30
         self.grid_y = 100
@@ -135,7 +133,7 @@ class BlueprintEditor:
 
         self.num_robots = DEFAULT_ROBOTS
         self.use_aco = True
-        self.status_msg = "Click & drag to draw blocks. Bottom row is the ground foundation."
+        self.status_msg = "Tip: Leave side margins empty so robots can walk around the wall!"
         self.status_color = (159, 179, 200)
         self.result = None
 
@@ -178,13 +176,11 @@ class BlueprintEditor:
             self.status_color = (242, 100, 100)
 
     def update_slider_from_mouse(self, mouse_x, slider_rect):
-        """Maps mouse X coordinate along `slider_rect` to robot count (3 to 50)."""
         ratio = (mouse_x - slider_rect.x) / float(slider_rect.width)
         ratio = max(0.0, min(1.0, ratio))
         self.num_robots = int(round(3 + ratio * 47))
 
     def paint_cell_at_mouse(self, mx, my, start_click=False):
-        """Converts pixel `(mx, my)` to grid `(row, col)` and toggles '#' / '.'."""
         c = (mx - self.grid_x) // self.cell_px
         r = (my - self.grid_y) // self.cell_px
         if 0 <= r < self.rows and 0 <= c < self.cols:
@@ -193,7 +189,6 @@ class BlueprintEditor:
             self.blueprint[r][c] = self.paint_mode
 
     def run(self):
-        """Runs the interactive Pygame event & render loop at 60 FPS."""
         pygame.init()
         screen = pygame.display.set_mode((self.win_w, self.win_h))
         pygame.display.set_caption("Swarm Construction — Pygame Blueprint Editor")
@@ -201,9 +196,8 @@ class BlueprintEditor:
 
         font_title = pygame.font.SysFont("segoeui", 20, bold=True)
         font_ui = pygame.font.SysFont("segoeui", 14, bold=True)
-        font_small = pygame.font.SysFont("segoeui", 13)
+        font_small = pygame.font.SysFont("segoeui", 12)
 
-        # Top right action buttons: Save, Load, Clear
         top_buttons = []
         bx = self.win_w - 30
         for label, action in [("Save", self.save_json), ("Load", self.load_json), ("Clear", self.clear)]:
@@ -211,21 +205,18 @@ class BlueprintEditor:
             top_buttons.append((label, rect, action, (36, 52, 68)))
             bx -= 70
 
-        # Preset template buttons
         preset_buttons = []
-        px = 95
+        px = 88
         for name in PRESET_BLUEPRINTS:
-            w = len(name) * 8 + 24
+            w = len(name) * 7 + 20
             rect = pygame.Rect(px, 58, w, 28)
             preset_buttons.append((name, rect))
-            px += w + 8
+            px += w + 6
 
-        # Slider and Mode Toggle Hitboxes
         ctrl_y = self.grid_y + self.grid_h + 18
         slider_rect = pygame.Rect(self.grid_x + 145, ctrl_y + 10, 175, 10)
         aco_rect = pygame.Rect(self.win_w - 275, ctrl_y + 3, 245, 26)
 
-        # Bottom Launch & Benchmark Buttons
         btn_y = ctrl_y + 52
         bench_rect = pygame.Rect(self.grid_x, btn_y, 240, 42)
         launch_rect = pygame.Rect(self.win_w - self.grid_x - 270, btn_y, 270, 42)
@@ -234,7 +225,6 @@ class BlueprintEditor:
         while running:
             mx, my = pygame.mouse.get_pos()
 
-            # --- 1. EVENT HANDLING ---
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
@@ -294,7 +284,6 @@ class BlueprintEditor:
                     if self.dragging_slider:
                         self.update_slider_from_mouse(mx, slider_rect)
 
-            # --- 2. RENDERING ---
             screen.fill((18, 24, 31))
 
             screen.blit(font_title.render("Swarm Construction — Blueprint Designer", True, (240, 244, 248)), (self.grid_x, 16))
@@ -312,7 +301,6 @@ class BlueprintEditor:
                 txt = font_small.render(name, True, (98, 176, 232))
                 screen.blit(txt, txt.get_rect(center=rect.center))
 
-            # Draw 2D Grid
             for r in range(self.rows):
                 for c in range(self.cols):
                     rx = self.grid_x + c * self.cell_px
@@ -327,7 +315,6 @@ class BlueprintEditor:
                         pygame.draw.rect(screen, bg, cell_rect)
                     pygame.draw.rect(screen, (40, 55, 71), cell_rect, width=1)
 
-            # Draw Robot Count Slider
             lbl_swarm = font_ui.render(f"Robots: {self.num_robots:2d}", True, (217, 226, 236))
             screen.blit(lbl_swarm, (self.grid_x, ctrl_y + 4))
             pygame.draw.rect(screen, (36, 59, 83), slider_rect, border_radius=5)
@@ -337,7 +324,6 @@ class BlueprintEditor:
             pygame.draw.rect(screen, (56, 190, 201), (slider_rect.x, slider_rect.y, knob_x - slider_rect.x, slider_rect.height), border_radius=5)
             pygame.draw.circle(screen, (240, 248, 255), (knob_x, slider_rect.centery), 9)
 
-            # Draw ACO vs Pure Prototype 2 Checkbox
             box_rect = pygame.Rect(aco_rect.x, aco_rect.y + 3, 20, 20)
             pygame.draw.rect(screen, (20, 125, 100) if self.use_aco else (36, 52, 68), box_rect, border_radius=4)
             pygame.draw.rect(screen, (98, 176, 232), box_rect, width=1, border_radius=4)
@@ -347,7 +333,6 @@ class BlueprintEditor:
             mode_label = "ACO + Dual Depot (PS4)" if self.use_aco else "Strict Prototype 2 Mode"
             screen.blit(font_small.render(mode_label, True, (240, 244, 248)), (box_rect.right + 8, aco_rect.y + 3))
 
-            # Draw Bottom Buttons
             b_col = (58, 98, 156) if bench_rect.collidepoint(mx, my) else (43, 76, 126)
             pygame.draw.rect(screen, b_col, bench_rect, border_radius=6)
             b_txt = font_ui.render("Run PS4 Benchmark Charts", True, (255, 255, 255))
@@ -368,16 +353,7 @@ class BlueprintEditor:
 
 
 # ==============================================================================
-# SECTION 2 (FRONTEND): PYBULLET 3D ENGINE, CAMERA & 60 FPS INTERPOLATION
-#
-# HOW PYBULLET WORKS:
-# - `p.createVisualShape(p.GEOM_BOX, halfExtents=[hx, hy, hz], rgbaColor=[r,g,b,a])`
-#   creates a 3D box appearance.
-# - `p.createMultiBody(baseMass=0, baseCollisionShapeIndex=-1, baseVisualShapeIndex=vis, basePosition=[x,y,z])`
-#   places that box into the 3D scene and returns its integer `body_id`.
-# - `p.resetBasePositionAndOrientation(body_id, [x, y, z], quaternion)` moves
-#   `body_id` to `[x, y, z]`. Calling this 60 times/sec with interpolated
-#   coordinates creates butter-smooth 60 FPS movement.
+# SECTION 2 (FRONTEND): PYBULLET 3D ENGINE, COLLISIONS & 60 FPS INTERPOLATION
 # ==============================================================================
 
 PALETTE = [
@@ -401,52 +377,47 @@ def world_y(lane):
 
 
 def smoothstep(t):
-    """
-    Cubic Hermite easing curve: f(t) = 3t^2 - 2t^3.
-    Ensures smooth acceleration at the start of a cell step (t=0) and smooth
-    deceleration at the end (t=1) instead of robotic linear snapping.
-    """
+    """Cubic Hermite S-curve easing: f(t) = 3t^2 - 2t^3."""
     t = max(0.0, min(1.0, t))
     return t * t * (3.0 - 2.0 * t)
 
 
 def lerp_angle(a, b, t):
-    """Shortest-path angular interpolation in radians across the -pi/+pi boundary."""
+    """Shortest-path angular interpolation in radians."""
     diff = (b - a + math.pi) % (2.0 * math.pi) - math.pi
     return a + diff * t
 
 
-def make_box(half_extents, color, pos):
-    """Spawns a kinematic 3D box in PyBullet and returns its integer `body_id`."""
+def make_box(half_extents, color, pos, collision=False):
+    """
+    Spawns a 3D box in PyBullet.
+    When `collision=True` (used on wall blocks and robot chassis), PyBullet
+    also attaches a physical 3D collision hitbox (`p.createCollisionShape`).
+    """
     vis_id = p.createVisualShape(p.GEOM_BOX, halfExtents=half_extents, rgbaColor=color)
+    col_id = p.createCollisionShape(p.GEOM_BOX, halfExtents=half_extents) if collision else -1
     return p.createMultiBody(
         baseMass=0,
-        baseCollisionShapeIndex=-1,
+        baseCollisionShapeIndex=col_id,
         baseVisualShapeIndex=vis_id,
         basePosition=pos
     )
 
 
 def set_pose(body_id, pos, yaw=0.0):
-    """Moves `body_id` to `pos = [x, y, z]` and rotates it around the Z-axis by `yaw` radians."""
+    """Moves `body_id` to `pos = [x, y, z]` and rotates it around Z by `yaw` radians."""
     quat = p.getQuaternionFromEuler([0.0, 0.0, yaw])
     p.resetBasePositionAndOrientation(body_id, pos, quat)
 
 
 class CameraController:
-    """
-    Interactive 3D Orbit Camera Controller.
-    Supports both mouse controls and keyboard shortcuts:
-      - Arrow Keys : Rotate (Yaw) and Tilt (Pitch)
-      - + / - or W/S : Zoom In and Out
-      - R : Reset Camera to default view
-    """
+    """Interactive 3D Orbit Camera (Arrow keys to rotate/tilt, +/- to zoom, R to reset)."""
 
     def __init__(self, swarm_width, swarm_height):
-        self.default_dist = max(12.5, swarm_width * 1.05)
-        self.default_yaw = 30.0
-        self.default_pitch = -30.0
-        self.target = [0.0, 1.2, max(1.2, swarm_height * 0.35)]
+        self.default_dist = max(13.0, swarm_width * 1.05)
+        self.default_yaw = 32.0
+        self.default_pitch = -32.0
+        self.target = [0.0, 1.0, max(1.2, swarm_height * 0.35)]
 
         self.dist = self.default_dist
         self.yaw = self.default_yaw
@@ -500,11 +471,12 @@ class CameraController:
 
 
 def create_robot_visual(robot, width):
-    """Creates the 4 3D boxes (Chassis, Top Deck, Front Visor, Carried Block) for a robot."""
+    """Creates a 3D robot with a physical collision hitbox on its main chassis."""
     col = PALETTE[robot.robot_id % len(PALETTE)]
     x, y = world_x(robot.pos[0], width), world_y(robot.pos[1])
 
-    chassis = make_box([0.36, 0.26, 0.14], [0.13, 0.17, 0.22, 1], [x, y, ROBOT_Z])
+    # Main robot chassis has `collision=True`
+    chassis = make_box([0.36, 0.26, 0.14], [0.13, 0.17, 0.22, 1], [x, y, ROBOT_Z], collision=True)
     top_plate = make_box([0.24, 0.20, 0.05], col, [x, y, ROBOT_Z + 0.17])
     visor = make_box([0.07, 0.18, 0.05], [0.92, 0.96, 1.0, 1], [x + 0.30, y, ROBOT_Z + 0.02])
     carried_block = make_box([0.20, 0.20, 0.20], [0.88, 0.68, 0.38, 1], [x, y, -5.0])
@@ -518,10 +490,7 @@ def create_robot_visual(robot, width):
 
 
 def update_robot_visual(robot, visual, width, raw_alpha):
-    """
-    Interpolates robot 3D position, heading rotation, and block elevation at 60 FPS
-    between `robot.previous_pos` and `robot.pos`.
-    """
+    """Smoothly interpolates robot 3D position, rotation, and block lift at 60 FPS."""
     alpha = smoothstep(raw_alpha)
 
     old_c, old_l = robot.previous_pos
@@ -540,7 +509,6 @@ def update_robot_visual(robot, visual, width, raw_alpha):
         p.changeVisualShape(visual["top"], -1, rgbaColor=[0.90, 0.15, 0.15, 1])
         visual["marked_failed"] = True
 
-    # 2D rotation matrix offsets for Chassis, Top Plate, and Front Visor
     local_offsets = [
         (0.00, 0.00, ROBOT_Z),
         (0.00, 0.00, ROBOT_Z + 0.17),
@@ -551,7 +519,7 @@ def update_robot_visual(robot, visual, width, raw_alpha):
         wy = y + (lx * sin_y + ly * cos_y)
         set_pose(body_id, [wx, wy, lz], yaw)
 
-    # Smoothly animate block lifting up onto the wall when placing
+    # Smoothly lift block from robot's back onto the wall at Y = 0.0
     if robot.placing_target is not None and not robot.failed:
         target_level, target_col = robot.placing_target
         target_x = world_x(target_col, width)
@@ -577,24 +545,24 @@ def create_world(swarm):
     p.loadURDF("plane.urdf")
 
     floor_half_w = max(swarm.width * CELL / 2 + 1.8, 7.5)
-    make_box([floor_half_w, 5.5, 0.10], [0.10, 0.13, 0.17, 1], [0, 2.0, -0.11])
+    make_box([floor_half_w, 6.2, 0.10], [0.10, 0.13, 0.17, 1], [0, 1.5, -0.11], collision=True)
 
     for level, c in swarm.targets:
         x = world_x(c, swarm.width)
         z = (level + 0.5) * BLOCK_HEIGHT
         hx, hz = BLOCK_WIDTH / 2, BLOCK_HEIGHT / 2
         corners = [
-            [x - hx, -0.02, z - hz], [x + hx, -0.02, z - hz],
-            [x + hx, -0.02, z + hz], [x - hx, -0.02, z + hz],
+            [x - hx, 0.0, z - hz], [x + hx, 0.0, z - hz],
+            [x + hx, 0.0, z + hz], [x - hx, 0.0, z + hz],
         ]
         for i in range(4):
             p.addUserDebugLine(corners[i], corners[(i + 1) % 4], [0.25, 0.45, 0.65], 1.5)
 
     for depot_col, depot_lane in swarm.depots:
         dx, dy = world_x(depot_col, swarm.width), world_y(depot_lane)
-        make_box([0.85, 0.85, 0.04], [0.12, 0.45, 0.55, 1], [dx, dy, 0.01])
+        make_box([0.55, 0.55, 0.04], [0.12, 0.45, 0.55, 1], [dx, dy, 0.01], collision=True)
         for i in range(3):
-            make_box([0.20, 0.20, 0.20], [0.88, 0.68, 0.38, 1], [dx + (i - 1) * 0.26, dy, 0.24])
+            make_box([0.20, 0.20, 0.20], [0.88, 0.68, 0.38, 1], [dx + (i - 1) * 0.26, dy, 0.24], collision=True)
 
 
 def run_simulation(blueprint, num_robots, use_aco):
@@ -617,7 +585,7 @@ def run_simulation(blueprint, num_robots, use_aco):
 
     mode_str = "ACO + Dual Depot (PS4)" if use_aco else "Strict Prototype 2"
     print("\n==================================================================")
-    print("  60 FPS SWARM SIMULATION RUNNING")
+    print("  60 FPS SWARM SIMULATION RUNNING (WITH WALL-ROBOT COLLISIONS)")
     print(f"  Robots: {num_robots} | Blocks: {len(swarm.targets)} | Backend: {mode_str}")
     print("  Camera Controls:")
     print("    [Arrow Keys]       : Rotate / Tilt Camera")
@@ -658,13 +626,15 @@ def run_simulation(blueprint, num_robots, use_aco):
             elapsed = frame_start - tick_start_time
 
             if not swarm.finished and elapsed >= current_tick_duration:
+                # Spawn solid 3D blocks (`collision=True`) for newly built wall cells
                 for level, col in swarm.built:
                     if (level, col) not in block_visuals:
                         x = world_x(col, swarm.width)
                         z = (level + 0.5) * BLOCK_HEIGHT
                         block_visuals[(level, col)] = make_box(
-                            [BLOCK_WIDTH / 2, 0.32, BLOCK_HEIGHT / 2],
-                            [0.82, 0.66, 0.44, 1], [x, 0.0, z]
+                            [BLOCK_WIDTH / 2, 0.34, BLOCK_HEIGHT / 2],
+                            [0.82, 0.66, 0.44, 1], [x, 0.0, z],
+                            collision=True
                         )
 
                 swarm.logic_tick()
@@ -695,11 +665,7 @@ def run_simulation(blueprint, num_robots, use_aco):
 
 # ##############################################################################
 #
-#   PART B: BACKEND (PROTOTYPE 2 FUNCTIONS & LOGIC + OPTIONAL PS4 ACO)
-#
-#   Note: All function names (`neighbours`, `dist_from_depot`, `can_build`,
-#   `bfs_path`, `plan_trip`, `wiggle`, `robot_step`, `Robot`) match `prototype2.py`
-#   directly so your teammate's backend structure is 100% preserved!
+#   PART B: BACKEND (PROTOTYPE 2 LOGIC + SOLID WALL COLLISIONS)
 #
 # ##############################################################################
 
@@ -725,8 +691,6 @@ def validate_blueprint(grid):
         raise ValueError("Floating blocks detected! Every block must connect to the ground.")
 
 
-# --- PART 1 & 2 OF PROTOTYPE 2: NEIGHBOURS, DEPOT DISTANCE & ORDERING RULE ---
-
 def neighbours(cell, width):
     """Exact `neighbours(cell)` generator from Prototype 2 on the ground floor grid."""
     col, lane = cell
@@ -741,11 +705,25 @@ def dist_from_depot(cell, depot=DEPOT):
     return abs(cell[0] - depot[0]) + abs(cell[1] - depot[1])
 
 
+def get_wall_obstacles(built, depots):
+    """
+    WALL & DEPOT COLLISION SET (Direct 3D equivalent of Prototype 2's `built` obstacles):
+    1. Any column `col` that has a ground-level block built (`(0, col) in built`)
+       physically blocks the floor cell `(col, WALL_LANE_Y)` (`lane = 0`).
+       Robots CANNOT walk through built sections of the wall!
+    2. The depot pallets themselves (`depots`) are also solid obstacles so robots
+       stop beside the depot (`PICKUP_RADIUS = 1`) instead of driving through the bricks.
+    """
+    wall_cells = {(col, WALL_LANE_Y) for (level, col) in built if level == 0}
+    return wall_cells | set(depots)
+
+
 def can_build(target, built):
     """
-    Vertical equivalent of Prototype 2's `can_build(cell, built)`:
-    Ensures blocks are built bottom-up (`level == 0` or `(level - 1, col) in built`),
-    plus allows bridging across archway openings once the supporting pillars exist.
+    Vertical Ordering Rule:
+    A block at `(level, col)` can be built if it rests on the ground (`level == 0`),
+    rests directly on a built block below it (`(level - 1, col) in built`), or
+    bridges an archway opening supported by adjacent built pillars.
     """
     if target in built:
         return False
@@ -757,13 +735,11 @@ def can_build(target, built):
     return left_ok or right_ok
 
 
-# --- PART 3 OF PROTOTYPE 2: BFS MOVEMENT & TRIP PLANNING ---
-
 def bfs_path(start, goals, blocked, width, pheromones=None):
     """
     Exact `bfs_path(start, goals, blocked)` from Prototype 2.
-    When `pheromones` is provided (ACO mode), ties between equal-length paths
-    are broken in favor of high-pheromone trails.
+    Because `blocked` now includes `wall_obstacles`, BFS automatically routes
+    robots AROUND constructed wall segments and through open doorway gaps!
     """
     if start in goals:
         return [start]
@@ -789,22 +765,35 @@ def bfs_path(start, goals, blocked, width, pheromones=None):
     return None
 
 
-def plan_trip(pos, targets, built, others, width, pheromones=None):
+def get_stand_cells(target, robot_pos, blocked):
+    """
+    Just like Prototype 2's `stand_cells = {n for n in neighbours(target) if n not in blocked}`:
+    To place a block at `target = (level, col)` on the wall (`lane = 0`), a robot
+    can stand either directly in front of the wall `(col, -1)` or directly behind
+    the wall `(col, +1)`, provided that floor cell is not occupied by another robot.
+    """
+    col = target[1]
+    candidates = {(col, lane) for lane in BUILD_LANES}
+    return {c for c in candidates if c not in blocked or c == robot_pos}
+
+
+def plan_trip(pos, targets, built, blocked, width, pheromones=None):
     """
     Exact `plan_trip(pos, built, others)` from Prototype 2:
-    Finds the closest allowed target on the vertical wall and returns `(target, path)`.
+    Evaluates all buildable targets, checks `stand_cells` on either side of the wall,
+    and picks the closest reachable target without passing through built wall blocks.
     """
-    blocked = set(others)
     best = None
     for target in targets:
+        if (target[1], WALL_LANE_Y) in blocked and target[0] == 0:
+            continue
         if not can_build(target, built):
             continue
-        stand_cell = (target[1], BUILD_LANE_Y)
-        if stand_cell in blocked and stand_cell != pos:
+        stand_cells = get_stand_cells(target, pos, blocked)
+        if not stand_cells:
             continue
-        path = bfs_path(pos, {stand_cell}, blocked, width, pheromones)
+        path = bfs_path(pos, stand_cells, blocked, width, pheromones)
         if path is not None:
-            # In pure Prototype 2 mode (`pheromones=None`), `score = len(path)`
             bonus = sum(pheromones.get(step, 0.0) for step in path) if pheromones else 0.0
             score = len(path) - 0.35 * bonus
             if best is None or score < best[0]:
@@ -812,13 +801,7 @@ def plan_trip(pos, targets, built, others, width, pheromones=None):
     return (best[1], best[2]) if best else None
 
 
-# --- PART 4 OF PROTOTYPE 2: THE ROBOT, WIGGLE & ROBOT_STEP ---
-
 class Robot:
-    """
-    Matches Prototype 2's `Robot` class (`pos`, `carrying`, `target`), plus
-    kinematic state variables (`previous_pos`, `yaw`, `placing_target`) for 60 FPS rendering.
-    """
     def __init__(self, robot_id, pos):
         self.robot_id = robot_id
         self.pos = pos
@@ -833,7 +816,6 @@ class Robot:
 
 
 def step_to(robot, next_cell):
-    """Updates `robot.pos` and computes the new 3D facing angle `robot.yaw`."""
     dc = next_cell[0] - robot.pos[0]
     dl = next_cell[1] - robot.pos[1]
     if dc or dl:
@@ -843,17 +825,20 @@ def step_to(robot, next_cell):
         robot.trail.append(next_cell)
 
 
-def wiggle(robot, others, width, rng):
-    """Exact `wiggle` function from Prototype 2: random step when blocked."""
-    free = [n for n in neighbours(robot.pos, width) if n not in others]
+def wiggle(robot, blocked, width, rng):
+    """
+    Exact `wiggle` from Prototype 2: steps to a random free neighbour that is
+    neither occupied by another robot NOR inside a built wall block!
+    """
+    free = [n for n in neighbours(robot.pos, width) if n not in blocked]
     if free and rng.random() < 0.5:
         step_to(robot, rng.choice(free))
 
 
-def robot_step(robot, targets, built, robots, pickup_zone, width, rng, pheromones=None):
+def robot_step(robot, targets, built, robots, pickup_zone, depots, width, rng, pheromones=None):
     """
-    Exact `robot_step(robot, built, robots, rng)` from Prototype 2:
-    Executes ONE action for ONE robot: move one cell, pick up, place, or wiggle.
+    Exact `robot_step` from Prototype 2 with `blocked = wall_obstacles | others`
+    so robots never walk through built wall cells or depot pallets.
     """
     if robot.failed:
         return
@@ -864,44 +849,45 @@ def robot_step(robot, targets, built, robots, pickup_zone, width, rng, pheromone
         return
 
     others = {r.pos for r in robots if r is not robot}
-    blocked = set(others)
+    wall_obstacles = get_wall_obstacles(built, depots)
+    blocked = wall_obstacles | others  # Identical to `blocked = built | others` in Prototype 2!
 
-    # --- Empty-handed: get to the pickup zone and grab a block ---
+    # If a robot happens to be standing on `lane = 0` when another robot places
+    # a block near it, let it step off `lane = 0` onto a free adjacent lane.
     if not robot.carrying:
         if robot.pos in pickup_zone:
             robot.carrying = True
             robot.target = None
             robot.trail = [robot.pos]
             return
-        goals = {c for c in pickup_zone if c not in others}
+        goals = {c for c in pickup_zone if c not in blocked}
         path = bfs_path(robot.pos, goals, blocked, width, pheromones)
         if path is not None and len(path) > 1:
             step_to(robot, path[1])
         else:
-            wiggle(robot, others, width, rng)
+            wiggle(robot, blocked, width, rng)
         return
 
-    # --- Carrying: make sure the target is still valid ---
     if robot.target is not None and not can_build(robot.target, built):
         robot.target = None
     if robot.target is None:
-        trip = plan_trip(robot.pos, targets, built, others, width, pheromones)
+        trip = plan_trip(robot.pos, targets, built, blocked, width, pheromones)
         if trip is None:
-            wiggle(robot, others, width, rng)
+            wiggle(robot, blocked, width, rng)
             return
         robot.target = trip[0]
 
-    # --- Walk toward the build lane cell in front of the target, then place ---
-    stand_cells = {(robot.target[1], BUILD_LANE_Y)} - blocked
-    if (robot.target[1], BUILD_LANE_Y) == robot.pos:
-        stand_cells.add(robot.pos)
-
+    stand_cells = get_stand_cells(robot.target, robot.pos, blocked)
     path = bfs_path(robot.pos, stand_cells, blocked, width, pheromones)
     if path is None:
-        wiggle(robot, others, width, rng)
-    elif len(path) == 1:  # Already in position in front of the wall
+        wiggle(robot, blocked, width, rng)
+    elif len(path) == 1:  # Robot is standing right next to the target wall column
+        target_floor_cell = (robot.target[1], WALL_LANE_Y)
+        if target_floor_cell in others:
+            return  # Wait if another robot is currently passing through that ground gap!
         if can_build(robot.target, built):
-            robot.yaw = math.pi / 2
+            # Face toward the wall (`+pi/2` if standing in front at lane -1, `-pi/2` if behind at lane +1)
+            robot.yaw = math.pi / 2 if robot.pos[1] < WALL_LANE_Y else -math.pi / 2
             robot.placing_target = robot.target
             built.add(robot.target)
             if pheromones is not None:
@@ -912,8 +898,6 @@ def robot_step(robot, targets, built, robots, pickup_zone, width, rng, pheromone
         step_to(robot, path[1])
 
 
-# --- PART 5 OF PROTOTYPE 2: SIMULATION TICK CONTROLLER ---
-
 class Swarm:
     def __init__(self, blueprint, robot_count, seed, use_aco=True):
         self.blueprint = blueprint
@@ -922,8 +906,6 @@ class Swarm:
         self.rng = random.Random(seed)
         self.use_aco = use_aco
 
-        # If `use_aco` is False, use the single `DEPOT` from Prototype 2;
-        # if True, use Dual Depots + ACO Pheromone trails for PS4.
         self.depots = [(1, 4), (self.width - 2, 4)] if use_aco else [DEPOT]
 
         self.targets = {
@@ -936,11 +918,16 @@ class Swarm:
             (c, l)
             for c in range(self.width)
             for l in GROUND_LANES
-            if any(dist_from_depot((c, l), d) <= PICKUP_RADIUS for d in self.depots)
+            if (c, l) not in self.depots
+            and l != WALL_LANE_Y
+            and any(dist_from_depot((c, l), d) <= PICKUP_RADIUS for d in self.depots)
         }
 
         cells = sorted(
-            [(c, l) for c in range(self.width) for l in GROUND_LANES if (c, l) not in self.depots],
+            [
+                (c, l) for c in range(self.width) for l in GROUND_LANES
+                if (c, l) not in self.depots and l != WALL_LANE_Y
+            ],
             key=lambda cell: (min(dist_from_depot(cell, d) for d in self.depots), cell[1], cell[0]),
         )
         self.robots = [Robot(i, cells[i % len(cells)]) for i in range(robot_count)]
@@ -955,11 +942,11 @@ class Swarm:
             r.previous_yaw = r.yaw
 
         order = self.robots[:]
-        self.rng.shuffle(order)  # Random turn order each tick (same as Prototype 2)
+        self.rng.shuffle(order)
         for robot in order:
             robot_step(
                 robot, self.targets, self.built, self.robots,
-                self.pickup_zone, self.width, self.rng, self.pheromones
+                self.pickup_zone, self.depots, self.width, self.rng, self.pheromones
             )
 
         if self.pheromones is not None:
